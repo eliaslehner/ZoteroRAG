@@ -6,7 +6,7 @@ import logging
 from dataclasses import dataclass, asdict
 from typing import Any
 
-from qdrant_client.models import FieldCondition, Filter, MatchValue
+from qdrant_client.models import FieldCondition, Filter, IsEmptyCondition, MatchValue, PayloadField
 
 from indexer.config import Config
 from indexer.embed import Embedder
@@ -114,6 +114,16 @@ class SearchEngine:
             )
         return hits
 
+    def has_publication_years(self) -> bool:
+        """Check whether at least one indexed passage has year metadata."""
+        with self.store.lock:
+            dated, _ = self.store.client.scroll(
+                collection_name=self.cfg.qdrant.collection_name,
+                scroll_filter=Filter(must_not=[IsEmptyCondition(is_empty=PayloadField(key="year"))]),
+                limit=1, with_payload=False, with_vectors=False,
+            )
+        return bool(dated)
+
     def get_paper_neighborhood(
         self,
         zotero_key: str,
@@ -122,17 +132,20 @@ class SearchEngine:
         radius: int = 2,
     ) -> list[SearchHit]:
         """Get chunks around a specific location in a paper (for context expansion)."""
-        # Fetch all chunks of this paper (for < 100 papers this is fine)
+        paper_filter = Filter(must=[FieldCondition(key="zotero_key", match=MatchValue(value=zotero_key))])
+        points = []
+        offset = None
         with self.store.lock:
-            points, _ = self.store.client.scroll(
-                collection_name=self.cfg.qdrant.collection_name,
-                scroll_filter=Filter(
-                    must=[FieldCondition(key="zotero_key", match=MatchValue(value=zotero_key))]
-                ),
-                limit=1000,
-                with_payload=True,
-                with_vectors=False,
-            )
+            while True:
+                batch, offset = self.store.client.scroll(
+                    collection_name=self.cfg.qdrant.collection_name,
+                    scroll_filter=paper_filter,
+                    limit=500, offset=offset,
+                    with_payload=True, with_vectors=False,
+                )
+                points.extend(batch)
+                if offset is None:
+                    break
 
         all_chunks = sorted(
             points,

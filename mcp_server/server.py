@@ -105,9 +105,7 @@ async def list_tools() -> list[Tool]:
             description=(
                 "Semantic search across your indexed Zotero library. "
                 "Returns passages most similar to your query, ranked by relevance. "
-                "Use this when you want to find what the literature says about a topic. "
-                "This complements zotero-mcp's semantic search with a different embedding model, "
-                "so results can be cross-checked between tools."
+                "Year filters exclude papers without a recorded publication year."
             ),
             inputSchema={
                 "type": "object",
@@ -153,7 +151,7 @@ async def list_tools() -> list[Tool]:
                     },
                     "top_k": {
                         "type": "integer",
-                        "description": f"How many supporting passages to return (default {cfg.mcp.verify_top_k}).",
+                        "description": f"Number of passages to return (default {cfg.mcp.verify_top_k}, max {cfg.mcp.max_top_k}).",
                         "default": cfg.mcp.verify_top_k,
                     },
                 },
@@ -209,26 +207,39 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
     return await asyncio.to_thread(_handle_tool, name, arguments)
 
 
+def _bounded_top_k(requested: int) -> int:
+    return max(1, min(requested, cfg.mcp.max_top_k))
+
+
 def _handle_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
     try:
         if name == "reindex":
             return _text_response(reindex_job.run(status_only=arguments.get("status_only", False)))
         elif name == "search_papers":
-            top_k = min(arguments.get("top_k", cfg.mcp.default_top_k), cfg.mcp.max_top_k)
+            top_k = _bounded_top_k(arguments.get("top_k", cfg.mcp.default_top_k))
+            year_min = arguments.get("year_min")
+            year_max = arguments.get("year_max")
             hits = engine.search(
                 query=arguments["query"],
                 top_k=top_k,
-                year_min=arguments.get("year_min"),
-                year_max=arguments.get("year_max"),
+                year_min=year_min,
+                year_max=year_max,
             )
-            return _text_response({
+            response = {
                 "query": arguments["query"],
                 "results_count": len(hits),
                 "hits": [_format_hit(h) for h in hits],
-            })
+            }
+            if not hits and (year_min is not None or year_max is not None):
+                if not engine.has_publication_years():
+                    response["message"] = (
+                        "No indexed paper has a recorded publication year. Omit the year filter "
+                        "or reindex after adding publication years to the source metadata."
+                    )
+            return _text_response(response)
 
         elif name == "verify_claim":
-            top_k = arguments.get("top_k", cfg.mcp.verify_top_k)
+            top_k = _bounded_top_k(arguments.get("top_k", cfg.mcp.verify_top_k))
             hits = engine.search(
                 query=arguments["claim"],
                 top_k=top_k,
