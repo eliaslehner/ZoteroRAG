@@ -72,7 +72,17 @@ def _text_response(data: Any) -> list[TextContent]:
 cfg = Config.load()
 engine = SearchEngine(cfg)
 
-app: Server = Server("zotero-rag-mcp")
+app: Server = Server(
+    "zotero-rag-mcp",
+    instructions=(
+        "When the source is unknown, use search_papers. For a known paper, use "
+        "verify_claim with its attachment key. Use list_papers to find the key if needed. "
+        "If the wording is ambiguous, read the surrounding text with get_paper_context. "
+        "Search scores rank passages by similarity. Quote the relevant text and cite the "
+        "paper and PDF page or range returned. Explain whether the text supports, qualifies, "
+        "or contradicts the claim, or whether the evidence is insufficient."
+    ),
+)
 
 
 @app.list_tools()
