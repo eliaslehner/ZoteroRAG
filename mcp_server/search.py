@@ -53,10 +53,7 @@ class SearchEngine:
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self.embedder = Embedder(cfg.embedding, hf_cache=cfg.paths.hf_cache)
-        self.store = VectorStore(
-            cfg.paths.qdrant_path, cfg.qdrant, cfg.embedding.embed_dim,
-            identity=cfg.embedding.index_identity(),
-        )
+        self.store = VectorStore.from_config(cfg)
         logger.info("SearchEngine initialized — %d points in store", self.store.count())
 
     def search(
@@ -86,13 +83,14 @@ class SearchEngine:
         query_vec = self.embedder.embed_query(query)
 
         # Search
-        results = self.store.client.query_points(
-            collection_name=self.cfg.qdrant.collection_name,
-            query=query_vec.tolist(),
-            limit=top_k,
-            query_filter=query_filter,
-            with_payload=True,
-        )
+        with self.store.lock:
+            results = self.store.client.query_points(
+                collection_name=self.cfg.qdrant.collection_name,
+                query=query_vec.tolist(),
+                limit=top_k,
+                query_filter=query_filter,
+                with_payload=True,
+            )
 
         hits: list[SearchHit] = []
         for point in results.points:
@@ -125,15 +123,16 @@ class SearchEngine:
     ) -> list[SearchHit]:
         """Get chunks around a specific location in a paper (for context expansion)."""
         # Fetch all chunks of this paper (for < 100 papers this is fine)
-        points, _ = self.store.client.scroll(
-            collection_name=self.cfg.qdrant.collection_name,
-            scroll_filter=Filter(
-                must=[FieldCondition(key="zotero_key", match=MatchValue(value=zotero_key))]
-            ),
-            limit=1000,
-            with_payload=True,
-            with_vectors=False,
-        )
+        with self.store.lock:
+            points, _ = self.store.client.scroll(
+                collection_name=self.cfg.qdrant.collection_name,
+                scroll_filter=Filter(
+                    must=[FieldCondition(key="zotero_key", match=MatchValue(value=zotero_key))]
+                ),
+                limit=1000,
+                with_payload=True,
+                with_vectors=False,
+            )
 
         all_chunks = sorted(
             points,
@@ -184,6 +183,10 @@ class SearchEngine:
 
     def list_papers(self) -> list[dict[str, Any]]:
         """List all indexed papers with basic metadata."""
+        with self.store.lock:
+            return self._list_papers()
+
+    def _list_papers(self) -> list[dict[str, Any]]:
         papers: dict[str, dict] = {}
         offset = None
         while True:

@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import threading
 import uuid
 from dataclasses import asdict, dataclass
+from functools import wraps
 from pathlib import Path
 
 import numpy as np
@@ -60,6 +62,15 @@ class IndexedPaper:
     metadata_hash: str | None
 
 
+def _with_store_lock(method):
+    """Keep local Qdrant reads and multi-step paper replacements mutually exclusive."""
+    @wraps(method)
+    def locked(self, *args, **kwargs):
+        with self.lock:
+            return method(self, *args, **kwargs)
+    return locked
+
+
 class VectorStore:
     """Qdrant wrapper scoped to one collection."""
 
@@ -69,8 +80,9 @@ class VectorStore:
         adopt_legacy: bool = False,
     ):
         qdrant_path.mkdir(parents=True, exist_ok=True)
+        self.lock = threading.RLock()
         try:
-            self.client = QdrantClient(path=str(qdrant_path))
+            self.client = QdrantClient(path=str(qdrant_path), force_disable_check_same_thread=True)
         except RuntimeError as e:
             if "already accessed" in str(e):
                 raise RuntimeError(diagnose_lock_failure(qdrant_path)) from e
@@ -87,7 +99,7 @@ class VectorStore:
         except Exception:
             self.client.close()
             raise
-        install_shutdown_hooks(self.client)
+        install_shutdown_hooks(self)
 
     @classmethod
     def from_config(cls, cfg: Config, *, adopt_legacy: bool = False) -> VectorStore:
@@ -157,6 +169,7 @@ class VectorStore:
     def get_indexed_hashes(self) -> dict[str, str]:
         return {key: state.paper_hash for key, state in self.get_indexed_papers().items()}
 
+    @_with_store_lock
     def get_indexed_papers(self) -> dict[str, IndexedPaper]:
         """Read only the fields needed to compare all chunks with their source paper."""
         result: dict[str, IndexedPaper] = {}
@@ -194,6 +207,7 @@ class VectorStore:
                 result[key].paper_hash = ""
         return result
 
+    @_with_store_lock
     def update_paper_metadata(self, zotero_key: str, metadata: dict) -> None:
         self.client.set_payload(
             collection_name=self.cfg.collection_name,
@@ -202,6 +216,7 @@ class VectorStore:
             wait=True,
         )
 
+    @_with_store_lock
     def delete_paper(self, zotero_key: str) -> None:
         """Remove all chunks belonging to a deleted attachment."""
         self.client.delete(
@@ -211,6 +226,7 @@ class VectorStore:
             ),
         )
 
+    @_with_store_lock
     def upsert_paper_chunks(
         self,
         paper: Paper,
@@ -258,5 +274,10 @@ class VectorStore:
                 ),
             )
 
+    @_with_store_lock
     def count(self) -> int:
         return self.client.count(self.cfg.collection_name).count
+
+    @_with_store_lock
+    def close(self) -> None:
+        self.client.close()

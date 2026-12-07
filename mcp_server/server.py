@@ -29,6 +29,7 @@ from mcp.types import TextContent, Tool
 from indexer.config import Config
 from indexer.locking import _safe_close
 
+from .reindex import ReindexJob
 from .search import SearchEngine, SearchHit
 
 logger = logging.getLogger("zotero_rag_mcp")
@@ -70,7 +71,8 @@ def _text_response(data: Any) -> list[TextContent]:
 # --- Server setup ---------------------------------------------------------
 
 cfg = Config.load()
-engine = SearchEngine(cfg)
+engine: SearchEngine
+reindex_job: ReindexJob
 
 app: Server = Server(
     "zotero-rag-mcp",
@@ -88,6 +90,16 @@ app: Server = Server(
 @app.list_tools()
 async def list_tools() -> list[Tool]:
     return [
+        Tool(
+            name="reindex",
+            description=(
+                "Update the index from local Zotero storage in the background. "
+                "Search remains available. Use status_only to check the latest build."
+            ),
+            inputSchema={"type": "object", "properties": {
+                "status_only": {"type": "boolean", "default": False},
+            }},
+        ),
         Tool(
             name="search_papers",
             description=(
@@ -194,8 +206,14 @@ async def list_tools() -> list[Tool]:
 
 @app.call_tool()
 async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
+    return await asyncio.to_thread(_handle_tool, name, arguments)
+
+
+def _handle_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
     try:
-        if name == "search_papers":
+        if name == "reindex":
+            return _text_response(reindex_job.run(status_only=arguments.get("status_only", False)))
+        elif name == "search_papers":
             top_k = min(arguments.get("top_k", cfg.mcp.default_top_k), cfg.mcp.max_top_k)
             hits = engine.search(
                 query=arguments["query"],
@@ -298,14 +316,17 @@ async def _run():
 
 
 def main():
+    global engine, reindex_job
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
         stream=sys.stderr,  # MCP uses stdout for protocol — log to stderr
     )
+    engine = SearchEngine(cfg)
+    reindex_job = ReindexJob(cfg, engine.store, engine.embedder)
     watchdog = threading.Thread(
         target=_parent_watchdog,
-        args=(engine.store.client,),
+        args=(engine.store,),
         name="parent-watchdog",
         daemon=True,
     )
