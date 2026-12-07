@@ -3,6 +3,8 @@ name = "zotero-rag-mcp"
 version = "0.1.0"
 description = "Find passages for academic claims in Zotero PDFs from the terminal or an MCP client"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 keywords = ["zotero", "mcp-server", "model-context-protocol", "semantic-search", "embeddings", "citation-retrieval", "qdrant", "rag"]
 requires-python = ">=3.11"
 dependencies = [
@@ -44,11 +46,12 @@ exclude = ["/evaluation/private", "/evaluation/results"]
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "/README.md", "/pyproject.toml", "/config.example.toml",
+    "/README.md", "/CHANGELOG.md", "/pyproject.toml", "/config.example.toml",
     "/indexer/*.py", "/mcp_server/*.py", "/scripts/*.py", "/tests/*.py",
     "/evaluation/*.py", "/evaluation/example.json", "/evaluation/models/*.toml",
+    "/evaluation/public/dataset.json", "/evaluation/public/manifest.json",
     "/docs/assets/icon.png", "/docs/assets/citation-example.svg",
-    "/docs/evaluation.md", "/examples/claude-desktop/*.json",
+    "/docs/evaluation.md", "/docs/demo-script.md", "/examples/claude-desktop/*.json",
 ]
 
 [tool.ruff]
