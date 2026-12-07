@@ -46,7 +46,8 @@ include = [
     "/README.md", "/pyproject.toml", "/config.example.toml",
     "/indexer/*.py", "/mcp_server/*.py", "/scripts/*.py", "/tests/*.py",
     "/evaluation/*.py", "/evaluation/example.json", "/evaluation/models/*.toml",
-    "/docs/assets/icon.png", "/docs/evaluation.md", "/examples/claude-desktop/*.json",
+    "/docs/assets/icon.png", "/docs/assets/citation-example.svg",
+    "/docs/evaluation.md", "/examples/claude-desktop/*.json",
 ]
 
 [tool.ruff]

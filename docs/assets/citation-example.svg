@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300"
+     viewBox="0 0 1200 300" role="img" aria-labelledby="title description">
+  <title id="title">Reference passage on PDF page 2</title>
+  <desc id="description">In the fictional feedback study, a margin bracket marks the sentence
+    “Its median accuracy increased from 62 to 71 percent.” This refers to the moving-cursor group.</desc>
+
+  <rect width="1200" height="300" rx="18" fill="#093d40"/>
+
+  <g id="page-locator" fill="#f9f4e9">
+    <text x="46" y="85" font-family="'Segoe UI', Arial, sans-serif" font-size="38">PDF page</text>
+    <text x="47" y="224" font-family="Georgia, 'Times New Roman', serif" font-size="154">2</text>
+  </g>
+
+  <g id="source-page">
+    <path d="M226 34H1115L1166 85V278H226Z" fill="#a9beb5"/>
+    <path d="M238 22H1127L1178 73V268H238Z" fill="#f9f4e9"/>
+    <path d="M1127 22V73H1178Z" fill="#d7e1d7"/>
+
+    <text x="298" y="79" fill="#496863" font-family="'Segoe UI', Arial, sans-serif"
+          font-size="40">Fictional feedback study</text>
+
+    <g id="marked-passage">
+      <path d="M307 110H286V230H307 M1098 110H1119V230H1098"
+            fill="none" stroke="#b53c20" stroke-width="7" stroke-linejoin="round"/>
+      <text fill="#103c3d" font-family="Georgia, 'Times New Roman', serif" font-size="53">
+        <tspan x="325" y="157">Its median accuracy increased</tspan>
+        <tspan x="325" y="217">from 62 to 71 percent.</tspan>
+      </text>
+    </g>
+  </g>
+</svg>
