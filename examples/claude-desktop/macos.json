@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "zotero-rag": {
+      "command": "/Users/YOUR_USERNAME/zotero-rag-mcp/.venv/bin/python",
+      "args": ["-m", "mcp_server.server"],
+      "env": {
+        "ZOTERO_RAG_CONFIG": "/Users/YOUR_USERNAME/zotero-rag-mcp/config.local.toml"
+      }
+    }
+  }
+}

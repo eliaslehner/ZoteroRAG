@@ -1,0 +1,45 @@
+# Local config — contains paths to user's system
+config.local.toml
+config.*.local.toml
+.env
+.env.*
+!.env.example
+
+# Local research material and evaluation reports
+/data/
+*.pdf
+*.bib
+*.sqlite*
+/evaluation/private/
+/evaluation/results/
+
+# Qdrant DB — binary, transferred via SCP/rsync, not Git
+qdrant_storage/
+*.qdrant/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+.Python
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# HuggingFace cache (can be huge)
+hf_cache/
+
+# Logs
+*.log
+.claude/settings.local.json

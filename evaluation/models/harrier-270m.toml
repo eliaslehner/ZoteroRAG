@@ -1,0 +1,9 @@
+[embedding]
+model_name = "microsoft/harrier-oss-v1-270m"
+revision = "31de22b673913c7d658c0f03f792d77c2dcf8ebd"
+prompt_profile = "instruct"
+embed_dim = 640
+device = "auto"
+dtype = "bfloat16"
+indexing_batch_size = 4
+query_instruction = "Given a research question about BCI, EEG or brain-computer interfaces, retrieve relevant scientific passages that answer it."

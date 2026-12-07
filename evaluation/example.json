@@ -1,0 +1,44 @@
+{
+  "description": "Two fictional EEG studies with similar tasks and different outcomes. Each question has a supporting passage on a specific page.",
+  "chunking": {"chunk_size": 340, "chunk_overlap": 0, "min_chunk_chars": 40},
+  "documents": [
+    {
+      "id": "fictional-feedback-study",
+      "pages": [
+        {"page": 1, "text": "During calibration the volunteers imagined left- and right-hand movements. The decoder received labelled trials only from the first session. Electrodes remained in place for the subsequent test, which took place on the same day."},
+        {"page": 2, "text": "The feedback group saw a moving cursor during each trial. Its median accuracy increased from 62 to 71 percent. The comparison group watched a stationary target, and its median accuracy stayed at 63 percent."},
+        {"page": 3, "text": "Two volunteers stopped the cursor task early because their eyes felt tired. The investigators retained their completed trials. Participants in the stationary-target group reported no eye fatigue during the session."}
+      ]
+    },
+    {
+      "id": "fictional-transfer-study",
+      "pages": [
+        {"page": 1, "text": "The researchers trained the decoder on data from the first visit. They fitted the electrodes again when participants returned. The aim was to test whether a system calibrated on one day could still be used on another."},
+        {"page": 2, "text": "Without recalibration, median accuracy fell from 71 to 62 percent. A short training block at the start of the second visit brought the median back to 68 percent. Participants watched a stationary target during both recordings."},
+        {"page": 3, "text": "After the second visit, the researchers asked about discomfort. Three participants reported pressure marks from the electrode cap. No one ended the session early because of eye strain. The analysis included all scheduled trials."}
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "id": "cursor-accuracy",
+      "query": "How much did decoding performance change over the session for participants who could see the cursor respond?",
+      "evidence": [{"document": "fictional-feedback-study", "page": 2, "quote": "Its median accuracy increased from 62 to 71 percent."}]
+    },
+    {
+      "id": "next-day-recovery",
+      "query": "What helped the decoder recover accuracy after the electrodes were fitted again on a different day?",
+      "evidence": [{"document": "fictional-transfer-study", "page": 2, "quote": "A short training block at the start of the second visit brought the median back to 68 percent."}]
+    },
+    {
+      "id": "early-stop",
+      "query": "Why did two participants withdraw before finishing the visual feedback task?",
+      "evidence": [{"document": "fictional-feedback-study", "page": 3, "quote": "Two volunteers stopped the cursor task early because their eyes felt tired."}]
+    },
+    {
+      "id": "second-visit-discomfort",
+      "query": "What physical discomfort did participants attribute to the recording equipment at the second visit?",
+      "evidence": [{"document": "fictional-transfer-study", "page": 3, "quote": "Three participants reported pressure marks from the electrode cap."}]
+    }
+  ]
+}

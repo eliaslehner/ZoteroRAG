@@ -1,0 +1,38 @@
+# Copy to config.local.toml. Relative paths resolve from this file's directory.
+
+[paths]
+zotero_storage = "~/Zotero/storage"
+# Optional CSL JSON or Better CSL JSON export for citation keys and metadata.
+better_bibtex_json = ""
+qdrant_path = "./qdrant_storage"
+# Optional Hugging Face cache root. Leave empty for the library default.
+hf_cache = ""
+
+[embedding]
+model_name = "Qwen/Qwen3-Embedding-4B"
+# Optionally pin the Hugging Face commit used to build this collection.
+# revision = "<commit SHA>"
+# auto recognises the model IDs in docs. For local paths select the model card's
+# format explicitly: instruct, plain or query_passage.
+prompt_profile = "auto"
+device = "auto"  # cuda, mps or cpu
+dtype = "float16"  # float16, bfloat16 or float32
+embed_dim = 2560  # native dimension for Qwen3-Embedding-4B
+indexing_batch_size = 4
+query_instruction = "Given a research question or a claim, retrieve scientific passages that address it."
+
+[chunking]
+# All sizes in characters. Chunks store inclusive physical PDF page ranges.
+chunk_size = 2500
+chunk_overlap = 500
+min_chunk_chars = 200
+
+[qdrant]
+# Choose a new name when changing embedding models.
+collection_name = "zotero_papers"
+distance = "Cosine"
+
+[mcp]
+default_top_k = 5
+max_top_k = 20
+verify_top_k = 3

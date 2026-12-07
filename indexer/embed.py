@@ -1,0 +1,98 @@
+"""Dense embedding model wrapper with retrieval-specific prompts."""
+
+from __future__ import annotations
+
+import logging
+from functools import cached_property
+from pathlib import Path
+
+import numpy as np
+
+from .config import EmbeddingConfig, resolve_device
+
+logger = logging.getLogger(__name__)
+
+
+class Embedder:
+    """Encode queries and documents with the selected model's retrieval prompts."""
+
+    def __init__(self, cfg: EmbeddingConfig, *, hf_cache: Path | None = None):
+        self.cfg = cfg
+        self._cache_folder = str(hf_cache / "hub") if hf_cache is not None else None
+        self._query_prefix, self._doc_prefix = cfg.prefixes()
+        self._device = resolve_device(cfg.device)
+        logger.info("Embedder will use device: %s", self._device)
+
+    @cached_property
+    def model(self):
+        """Lazy-load the model — only when first embedding happens."""
+        import torch
+        from sentence_transformers import SentenceTransformer
+
+        dtype_map = {
+            "float16": torch.float16,
+            "bfloat16": torch.bfloat16,
+            "float32": torch.float32,
+        }
+        dtype = dtype_map[self.cfg.dtype]
+
+        # MPS doesn't support float16 for all ops — use float32 fallback
+        if self._device == "mps" and dtype == torch.float16:
+            logger.info("MPS detected — using float32 (MPS has limited fp16 support)")
+            dtype = torch.float32
+
+        logger.info("Loading %s on %s (%s)...", self.cfg.model_name, self._device, dtype)
+        model = SentenceTransformer(
+            self.cfg.model_name,
+            device=self._device,
+            revision=self.cfg.revision,
+            cache_folder=self._cache_folder,
+            model_kwargs={"dtype": dtype},
+        )
+        # Truncate to desired Matryoshka dim if smaller than native
+        native_dim = model.get_embedding_dimension()
+        if self.cfg.embed_dim < native_dim:
+            logger.info("Truncating embeddings from %d → %d", native_dim, self.cfg.embed_dim)
+        elif self.cfg.embed_dim > native_dim:
+            raise ValueError(
+                f"Requested embed_dim {self.cfg.embed_dim} > native {native_dim}. "
+                f"Can only truncate, not expand."
+            )
+        return model
+
+    def embed_documents(
+        self,
+        texts: list[str],
+        show_progress: bool = True,
+    ) -> np.ndarray:
+        """Embed passages with the model's document prefix."""
+        embeddings = self.model.encode(
+            texts,
+            prompt=self._doc_prefix,
+            batch_size=self.cfg.indexing_batch_size,
+            show_progress_bar=show_progress,
+            convert_to_numpy=True,
+            normalize_embeddings=True,
+        )
+        return self._truncate(embeddings)
+
+    def embed_query(self, query: str) -> np.ndarray:
+        """Embed a search query with the model's query prefix."""
+        embedding = self.model.encode(
+            [query],
+            prompt=self._query_prefix,
+            convert_to_numpy=True,
+            normalize_embeddings=True,
+            show_progress_bar=False,
+        )
+        return self._truncate(embedding)[0]
+
+    def _truncate(self, embeddings: np.ndarray) -> np.ndarray:
+        """Truncate to Matryoshka dimension and re-normalize."""
+        if embeddings.shape[-1] == self.cfg.embed_dim:
+            return embeddings
+        truncated = embeddings[..., : self.cfg.embed_dim]
+        # Re-normalize after truncation
+        norms = np.linalg.norm(truncated, axis=-1, keepdims=True)
+        norms = np.where(norms == 0, 1, norms)
+        return truncated / norms

@@ -1,0 +1,9 @@
+[embedding]
+model_name = "Qwen/Qwen3-Embedding-4B"
+revision = "5cf2132abc99cad020ac570b19d031efec650f2b"
+prompt_profile = "instruct"
+embed_dim = 2560
+device = "auto"
+dtype = "float16"
+indexing_batch_size = 4
+query_instruction = "Given a research question about BCI, EEG or brain-computer interfaces, retrieve relevant scientific passages that answer it."

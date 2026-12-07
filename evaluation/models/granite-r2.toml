@@ -1,0 +1,9 @@
+[embedding]
+model_name = "ibm-granite/granite-embedding-311m-multilingual-r2"
+revision = "44399559930365213510b1ee2eb15ded83374f0e"
+prompt_profile = "plain"
+embed_dim = 768
+device = "auto"
+dtype = "bfloat16"
+indexing_batch_size = 4
+query_instruction = ""
