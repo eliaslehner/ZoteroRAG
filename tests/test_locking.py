@@ -6,10 +6,18 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-from indexer.locking import ProcessInfo, find_qdrant_lock_holders
+from indexer.locking import (
+    ProcessInfo,
+    _reset_shutdown_state_for_testing,
+    _safe_close,
+    diagnose_lock_failure,
+    find_qdrant_lock_holders,
+    install_shutdown_hooks,
+)
 
 
 def test_process_info_fields():
@@ -77,12 +85,6 @@ def test_find_lock_holders_detects_open_lock_file(tmp_qdrant_dir: Path):
         proc.wait(timeout=5)
 
 
-import sys as _sys
-from unittest.mock import patch
-
-from indexer.locking import diagnose_lock_failure
-
-
 def test_diagnose_message_with_holder(tmp_qdrant_dir: Path):
     fake = ProcessInfo(
         pid=12345,
@@ -95,7 +97,7 @@ def test_diagnose_message_with_holder(tmp_qdrant_dir: Path):
     assert "12345" in msg
     assert "mcp_server.server" in msg
     # Platform-correct kill instruction
-    if _sys.platform.startswith("win"):
+    if sys.platform.startswith("win"):
         assert "taskkill" in msg
     else:
         assert "kill 12345" in msg
@@ -121,11 +123,6 @@ def test_diagnose_message_multiple_holders(tmp_qdrant_dir: Path):
     assert "111" in msg and "222" in msg
 
 
-from unittest.mock import MagicMock
-
-from indexer.locking import install_shutdown_hooks, _reset_shutdown_state_for_testing
-
-
 @pytest.fixture(autouse=False)
 def _reset_shutdown():
     _reset_shutdown_state_for_testing()
@@ -148,14 +145,12 @@ def test_install_shutdown_hooks_closes_client_on_atexit(_reset_shutdown):
     with patch("indexer.locking.atexit.register"):
         install_shutdown_hooks(client)
     # Simulate interpreter shutdown by invoking the registered callback directly.
-    from indexer.locking import _safe_close
     _safe_close(client)
     _safe_close(client)  # idempotent — must not raise
     assert client.close.call_count == 1
 
 
 def test_safe_close_swallows_exceptions(_reset_shutdown):
-    from indexer.locking import _safe_close
     client = MagicMock()
     client.close.side_effect = RuntimeError("boom")
     # Must not raise
