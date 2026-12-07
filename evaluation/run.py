@@ -19,18 +19,52 @@ from indexer.config import Config, EmbeddingConfig, resolve_device
 from indexer.embed import Embedder
 
 
+BOOTSTRAP_RESAMPLES = 10000
+BOOTSTRAP_SEED = 42
+
+
+def summarize_results(rows: list[dict], k: int) -> dict:
+    """Report retrieval quality and latency across all evaluated queries."""
+    ranks = np.array([row["first_evidence_rank"] or 0 for row in rows])
+    ranks, counts = np.unique(ranks, return_counts=True)
+    reciprocal = np.divide(1., ranks, out=np.zeros(len(ranks)), where=ranks > 0)
+    contributions = np.column_stack((ranks == 1, ranks > 0, reciprocal))
+    metrics = (counts @ contributions) / len(rows)
+
+    # Sampling rank frequencies is equivalent to resampling queries with replacement.
+    # Queries with the same first matching rank contribute identically to all three metrics.
+    rng = np.random.default_rng(BOOTSTRAP_SEED)
+    draws = rng.multinomial(len(rows), counts / len(rows), size=BOOTSTRAP_RESAMPLES)
+    estimates = (draws @ contributions) / len(rows)
+    intervals = np.percentile(estimates, [2.5, 97.5], axis=0).T
+    names = ("hit_rate@1", f"hit_rate@{k}", f"mrr@{k}")
+    median, p95 = np.percentile([row["latency_ms"] for row in rows], [50, 95])
+    return {
+        "query_count": len(rows),
+        "metrics": dict(zip(names, metrics.tolist())),
+        "confidence_intervals": dict(zip(names, intervals.tolist())),
+        "bootstrap": {"method": "query percentile", "confidence": 0.95,
+                      "resamples": BOOTSTRAP_RESAMPLES, "seed": BOOTSTRAP_SEED},
+        "query_latency_ms": {"median": float(median), "p95": float(p95)},
+        "queries": rows,
+    }
+
+
 def rank_queries(dataset: Dataset, embedder: Embedder, documents: np.ndarray, k: int) -> dict:
     """Rank the same passages by float32 cosine, including models returning fp16."""
+    dataset.require_scorable()
     documents = np.asarray(documents, dtype=np.float32)
     norms = np.linalg.norm(documents, axis=1, keepdims=True)
     documents = documents / np.where(norms > 0, norms, 1)
     results = []
     for query in dataset.queries:
+        started = time.perf_counter()
         vector = np.asarray(embedder.embed_query(query.text), dtype=np.float32)
         scores = documents @ (vector / (np.linalg.norm(vector) or 1))
         if not np.all(np.isfinite(scores)):
             raise ValueError(f"{query.id}: non-finite similarity scores")
         ranked = np.argsort(-scores, kind="stable")[:k]
+        latency_ms = (time.perf_counter() - started) * 1000
         hits = []
         first = None
         for rank, idx in enumerate(ranked, 1):
@@ -48,15 +82,9 @@ def rank_queries(dataset: Dataset, embedder: Embedder, documents: np.ndarray, k:
                     "matched": matched,
                 }
             )
-        results.append({"id": query.id, "first_evidence_rank": first, "hits": hits})
-
-    ranks = [row["first_evidence_rank"] for row in results]
-    metrics = {
-        "hit_rate@1": sum(r == 1 for r in ranks) / len(ranks),
-        f"hit_rate@{k}": sum(r is not None for r in ranks) / len(ranks),
-        f"mrr@{k}": sum(1 / r for r in ranks if r is not None) / len(ranks),
-    }
-    return {"metrics": metrics, "queries": results}
+        results.append({"id": query.id, "latency_ms": latency_ms,
+                        "first_evidence_rank": first, "hits": hits})
+    return summarize_results(results, k)
 
 
 def load_embedding_config(path: Path | None) -> tuple[EmbeddingConfig, Path | None]:
@@ -70,6 +98,7 @@ def load_embedding_config(path: Path | None) -> tuple[EmbeddingConfig, Path | No
 
 
 def benchmark(dataset: Dataset, config: Path | None, k: int) -> dict:
+    dataset.require_scorable()
     # Load before importing torch or sentence-transformers so each model uses its own HF cache.
     cfg, hf_cache = load_embedding_config(config)
     import torch
@@ -88,7 +117,7 @@ def benchmark(dataset: Dataset, config: Path | None, k: int) -> dict:
             "embedding": asdict(cfg),
             "device": device,
             "model_load_and_corpus_seconds": round(encoded - start, 3),
-            "query_and_rank_seconds": round(time.perf_counter() - encoded, 3),
+            "query_and_rank_seconds": round(sum(q["latency_ms"] for q in result["queries"]) / 1000, 3),
         }
     )
     if device.startswith("cuda"):
@@ -131,10 +160,13 @@ def main() -> None:
             "queries": len(dataset.queries),
             "chunking": asdict(dataset.chunking),
             "queries_without_matching_chunks": [q.id for q in dataset.queries if not q.relevant],
+            "unmatched_evidence": dataset.unmatched_evidence,
+            "unverified_queries": [q.id for q in dataset.queries if not q.verified],
             "top_k": args.top_k,
             "models": [],
         }
         if not args.validate_only:
+            dataset.require_scorable()
             for config in args.config or [None]:
                 # Isolate model caches and release all GPU memory before the next model loads.
                 with ProcessPoolExecutor(
@@ -149,6 +181,9 @@ def main() -> None:
             args.output.write_text(output + "\n", encoding="utf-8")
         else:
             print(output)
+        if dataset.unmatched_evidence:
+            parser.exit(1, "Validation failed: gold evidence is absent from the chunks. "
+                        "See unmatched_evidence in the report.\n")
     except (OSError, KeyError, TypeError, ValueError, RuntimeError) as exc:
         parser.exit(1, f"Benchmark failed: {exc}\n")
 

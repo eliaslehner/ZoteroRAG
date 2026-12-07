@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from indexer.config import ChunkingConfig
@@ -24,6 +24,7 @@ class Query:
     id: str
     text: str
     relevant: frozenset[int]
+    verified: bool = True
 
 
 @dataclass
@@ -32,6 +33,14 @@ class Dataset:
     queries: list[Query]
     chunking: ChunkingConfig
     fingerprint: str
+    unmatched_evidence: list[dict] = field(default_factory=list)
+    draft: bool = False
+
+    def require_scorable(self) -> None:
+        if self.draft or any(not query.verified for query in self.queries):
+            raise ValueError("This dataset awaits gold quote review. Use --validate-only for drafts.")
+        if self.unmatched_evidence or any(not query.relevant for query in self.queries):
+            raise ValueError("Gold evidence is missing from the chunks. Inspect --validate-only.")
 
 
 def _text(value: object, field: str) -> str:
@@ -43,6 +52,13 @@ def _text(value: object, field: str) -> str:
 def _page(value: object) -> int:
     if type(value) is not int or value < 1:
         raise ValueError("page must be a positive, one-based PDF page number")
+    return value
+
+
+def _verified(row: dict) -> bool:
+    value = row.get("verified", True)
+    if not isinstance(value, bool):
+        raise ValueError("verified must be true or false")
     return value
 
 
@@ -94,26 +110,34 @@ def load_dataset(path: Path) -> Dataset:
     normalized = [_normalize(passage.text) for passage in passages]
     queries: list[Query] = []
     query_ids: set[str] = set()
+    unmatched_evidence = []
     for row in raw["queries"]:
         qid = _text(row["id"], "query id")
         if qid in query_ids or not row["evidence"]:
             raise ValueError(f"{qid}: queries need a unique id and at least one gold quote")
         query_ids.add(qid)
         relevant: set[int] = set()
-        for item in row["evidence"]:
+        verified = _verified(row)
+        for number, item in enumerate(row["evidence"], 1):
             doc_id = _text(item["document"], "evidence document")
             page = _page(item["page"])
             quote = _normalize(_text(item["quote"], "gold quote"))
             if not quote or quote not in source_pages.get(doc_id, {}).get(page, ""):
                 raise ValueError(f"{qid}: gold quote missing from {doc_id}, PDF page {page}")
-            relevant.update(
+            item_verified = _verified(item)
+            verified = verified and item_verified
+            matches = {
                 idx
                 for idx, passage in enumerate(passages)
                 if passage.document == doc_id
                 and passage.page <= page <= passage.page_end
                 and quote in normalized[idx]
-            )
-        queries.append(Query(qid, _text(row["query"], "query"), frozenset(relevant)))
+            }
+            if not matches:
+                unmatched_evidence.append({"query": qid, "evidence": number, "document": doc_id,
+                                           "page": page})
+            relevant.update(matches)
+        queries.append(Query(qid, _text(row["query"], "query"), frozenset(relevant), verified))
     if not passages or not queries:
         raise ValueError("The dataset needs passages and queries")
 
@@ -122,4 +146,5 @@ def load_dataset(path: Path) -> Dataset:
     for item in [raw["chunking"], raw["queries"], *(asdict(p) for p in passages)]:
         fingerprint.update(json.dumps(item, sort_keys=True).encode())
         fingerprint.update(b"\n")
-    return Dataset(passages, queries, chunking, fingerprint.hexdigest())
+    return Dataset(passages, queries, chunking, fingerprint.hexdigest(), unmatched_evidence,
+                   path.name.endswith(".draft.json"))
