@@ -9,6 +9,11 @@ config.*.local.toml
 /data/
 *.pdf
 *.bib
+*.zip
+*.tex
+*.aux
+*.bbl
+*.synctex.gz
 *.sqlite*
 /evaluation/private/
 /evaluation/results/
