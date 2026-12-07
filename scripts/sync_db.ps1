@@ -1,34 +1,27 @@
-# sync_db.ps1 — Transfer Qdrant DB from Windows PC to Macbook via SCP
-#
-# Usage (in PowerShell):
-#   .\scripts\sync_db.ps1 -Target "user@macbook.local"
-#   .\scripts\sync_db.ps1 -Target "user@macbook.local" -RemotePath "~/custom/path/"
-#
-# Requires: OpenSSH (built into Windows 10+)
-
+# Copy a Qdrant store between local directories or SSH endpoints.
+#   .\scripts\sync_db.ps1 -Source .\qdrant_storage -Destination D:\backup\papers
+#   .\scripts\sync_db.ps1 -Source 'user@host:~/stores/papers' -Destination .\qdrant_storage
+#   .\scripts\sync_db.ps1 -Source .\qdrant_storage -Destination 'user@host:~/stores/papers'
+# SSH uses the updated project installation at both ends. If needed, set
+# ZOTERORAG_REMOTE_PYTHON to the remote environment's Python command.
+# Use a dedicated store directory as the destination. Its contents are replaced
+# after a full snapshot has been staged on disk.
+[CmdletBinding(DefaultParameterSetName='Paths')]
 param(
-    [Parameter(Mandatory=$true)]
-    [string]$Target,
-
-    [string]$RemotePath = "~/zotero-rag-mcp/qdrant_storage/"
+    [Parameter(Mandatory, Position=0, ParameterSetName='Paths')][string]$Source,
+    [Parameter(Mandatory, Position=1, ParameterSetName='Paths')][string]$Destination,
+    [Parameter(Mandatory, ParameterSetName='Legacy')][string]$Target,
+    [Parameter(ParameterSetName='Legacy')][string]$RemotePath = '~/zotero-rag-mcp/qdrant_storage'
 )
-
-$ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$LocalDB = Join-Path $ProjectRoot "qdrant_storage"
-
-if (-not (Test-Path $LocalDB)) {
-    Write-Error "Qdrant DB not found at $LocalDB. Run 'python -m indexer.build_index' first."
-    exit 1
+$root = Split-Path -Parent $PSScriptRoot
+if ($PSCmdlet.ParameterSetName -eq 'Legacy') {
+    $Source = Join-Path $root 'qdrant_storage'
+    $Destination = "${Target}:$RemotePath"
 }
-
-$Size = "{0:N1} MB" -f ((Get-ChildItem -Recurse $LocalDB | Measure-Object -Property Length -Sum).Sum / 1MB)
-Write-Host "Syncing Qdrant DB ($Size) to ${Target}:${RemotePath}..." -ForegroundColor Cyan
-
-# Create remote directory
-ssh $Target "mkdir -p $RemotePath"
-
-# SCP the entire directory (recursive, preserving structure)
-scp -r "$LocalDB\*" "${Target}:${RemotePath}"
-
-Write-Host "`nDone! DB synced to ${Target}:${RemotePath}" -ForegroundColor Green
-Write-Host "On the Macbook, verify with: cd ~/zotero-rag-mcp && python -m scripts.stats"
+$environment = $env:VIRTUAL_ENV
+if (-not $environment) { $environment = Join-Path $root '.venv' }
+$python = Join-Path $environment 'Scripts/python.exe'
+if (-not (Test-Path -LiteralPath $python)) { $python = Join-Path $environment 'bin/python' }
+if (-not (Test-Path -LiteralPath $python)) { $python = 'python' }
+& $python (Join-Path $PSScriptRoot 'sync_db.py') -- $Source $Destination
+exit $LASTEXITCODE

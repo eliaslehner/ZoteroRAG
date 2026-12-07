@@ -16,6 +16,7 @@ dependencies = [
     "langchain-text-splitters>=0.3.0",
     # Vector DB
     "qdrant-client>=1.17.1",
+    "portalocker>=2.7,<4",
     # Process introspection (lock diagnostics, parent watchdog)
     "psutil>=5.9",
     # MCP server
