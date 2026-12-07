@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import uuid
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import numpy as np
@@ -20,7 +22,7 @@ from qdrant_client.models import (
 )
 
 from .chunk import Chunk
-from .config import QdrantConfig
+from .config import ChunkingConfig, Config, QdrantConfig
 from .extract import Paper
 from .locking import diagnose_lock_failure, install_shutdown_hooks
 
@@ -28,16 +30,34 @@ logger = logging.getLogger(__name__)
 
 
 def compute_paper_hash(pdf_path: Path) -> str:
-    """Hash a PDF by size + mtime — fast, avoids re-reading the file.
+    """Fingerprint the source bytes and the version of PDF text normalization."""
+    with pdf_path.open("rb") as source:
+        digest = hashlib.file_digest(source, "sha256").hexdigest()
+    # Older builds used file stats and a different line-break normalization.
+    # Their chunks are regenerated once, even if the PDF itself has not changed.
+    return f"text-v2:{digest}"
 
-    Good enough for "did this file change?" since Zotero replaces PDFs
-    atomically when metadata changes.
-    """
-    st = pdf_path.stat()
-    h = hashlib.sha256()
-    h.update(str(st.st_size).encode())
-    h.update(str(int(st.st_mtime)).encode())
-    return h.hexdigest()[:16]
+
+def paper_metadata(paper: Paper) -> dict:
+    """Fields shared by every chunk, including a hash for payload-only updates."""
+    metadata = {
+        "filename": paper.filename,
+        "title": paper.title,
+        "authors": paper.authors,
+        "year": paper.year,
+        "doi": paper.doi,
+        "citation_key": paper.citation_key,
+        "display_name": paper.display_name,
+    }
+    encoded = json.dumps(metadata, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    metadata["metadata_hash"] = hashlib.sha256(encoded).hexdigest()
+    return metadata
+
+
+@dataclass
+class IndexedPaper:
+    paper_hash: str
+    metadata_hash: str | None
 
 
 class VectorStore:
@@ -45,7 +65,8 @@ class VectorStore:
 
     def __init__(
         self, qdrant_path: Path, cfg: QdrantConfig, embed_dim: int,
-        *, identity: dict | None = None, adopt_legacy: bool = False,
+        *, identity: dict | None = None, chunking: ChunkingConfig | None = None,
+        adopt_legacy: bool = False,
     ):
         qdrant_path.mkdir(parents=True, exist_ok=True)
         try:
@@ -57,13 +78,26 @@ class VectorStore:
         self.cfg = cfg
         self.embed_dim = embed_dim
         try:
-            self._ensure_collection(identity, adopt_legacy)
+            metadata = {}
+            if identity is not None:
+                metadata["embedding"] = identity
+            if chunking is not None:
+                metadata["chunking"] = asdict(chunking)
+            self._ensure_collection(metadata, adopt_legacy)
         except Exception:
             self.client.close()
             raise
         install_shutdown_hooks(self.client)
 
-    def _ensure_collection(self, identity: dict | None, adopt_legacy: bool) -> None:
+    @classmethod
+    def from_config(cls, cfg: Config, *, adopt_legacy: bool = False) -> VectorStore:
+        return cls(
+            cfg.paths.qdrant_path, cfg.qdrant, cfg.embedding.embed_dim,
+            identity=cfg.embedding.index_identity(), chunking=cfg.chunking,
+            adopt_legacy=adopt_legacy,
+        )
+
+    def _ensure_collection(self, metadata: dict, adopt_legacy: bool) -> None:
         distance = {
             "Cosine": Distance.COSINE,
             "Dot": Distance.DOT,
@@ -82,7 +116,7 @@ class VectorStore:
             self.client.create_collection(
                 collection_name=self.cfg.collection_name,
                 vectors_config=VectorParams(size=self.embed_dim, distance=distance),
-                metadata={"embedding": identity} if identity is not None else None,
+                metadata=metadata or None,
             )
             # Indexes for fast filter-by-paper
             self.client.create_payload_index(
@@ -102,29 +136,30 @@ class VectorStore:
                 f"Collection {self.cfg.collection_name!r} has a different vector size or "
                 "distance. Set a new qdrant.collection_name and build a separate index."
             )
-        if identity is None:
-            return
-        recorded = (config.metadata or {}).get("embedding")
-        if recorded is not None and recorded != identity:
-            raise ValueError(
-                f"Collection {self.cfg.collection_name!r} uses {recorded}, but the config "
-                f"requests {identity}. Set a new qdrant.collection_name for this model."
-            )
-        if recorded is None:
+        recorded = config.metadata or {}
+        for field, requested in metadata.items():
+            if recorded.get(field) is not None and recorded[field] != requested:
+                raise ValueError(
+                    f"Collection {self.cfg.collection_name!r} has {field} settings "
+                    f"{recorded[field]}, but the config requests {requested}. "
+                    "Set a new qdrant.collection_name to build a separate index."
+                )
+        missing = [field for field in metadata if recorded.get(field) is None]
+        if missing:
             if not adopt_legacy and self.count():
                 raise ValueError(
-                    "This existing collection has no recorded embedding model. With its "
-                    "original model configuration, run python -m indexer.build_index "
+                    f"This collection has no recorded {', '.join(missing)} settings. With "
+                    "the original model and chunking, run python -m indexer.build_index "
                     "--adopt-legacy-index once. If unsure, build a new collection."
                 )
-            self.client.update_collection(self.cfg.collection_name, metadata={"embedding": identity})
+            self.client.update_collection(self.cfg.collection_name, metadata={**recorded, **metadata})
 
     def get_indexed_hashes(self) -> dict[str, str]:
-        """Return {zotero_key: paper_hash} for all currently-indexed papers.
+        return {key: state.paper_hash for key, state in self.get_indexed_papers().items()}
 
-        Uses scroll with payload projection to be memory-friendly.
-        """
-        result: dict[str, str] = {}
+    def get_indexed_papers(self) -> dict[str, IndexedPaper]:
+        """Read only the fields needed to compare all chunks with their source paper."""
+        result: dict[str, IndexedPaper] = {}
         counts: dict[str, int] = {}
         expected_counts: dict[str, int] = {}
         offset = None
@@ -133,29 +168,42 @@ class VectorStore:
                 collection_name=self.cfg.collection_name,
                 limit=500,
                 offset=offset,
-                with_payload=["zotero_key", "paper_hash", "chunk_count"],
+                with_payload=["zotero_key", "paper_hash", "metadata_hash", "chunk_count"],
                 with_vectors=False,
             )
             for p in points:
                 if p.payload:
                     key = p.payload["zotero_key"]
                     paper_hash = p.payload.get("paper_hash", "")
-                    result.setdefault(key, paper_hash)
-                    if result[key] != paper_hash:
-                        result[key] = ""
+                    metadata_hash = p.payload.get("metadata_hash")
+                    state = result.setdefault(key, IndexedPaper(paper_hash, metadata_hash))
+                    if state.paper_hash != paper_hash:
+                        state.paper_hash = ""
+                    if state.metadata_hash != metadata_hash:
+                        state.metadata_hash = None
                     counts[key] = counts.get(key, 0) + 1
                     if p.payload.get("chunk_count") is not None:
-                        expected_counts[key] = p.payload["chunk_count"]
+                        expected = p.payload["chunk_count"]
+                        if expected_counts.setdefault(key, expected) != expected:
+                            state.paper_hash = ""
             if offset is None:
                 break
         # A partial upsert or interrupted cleanup must be retried on the next run.
         for key, expected in expected_counts.items():
             if counts[key] != expected:
-                result[key] = ""
+                result[key].paper_hash = ""
         return result
 
+    def update_paper_metadata(self, zotero_key: str, metadata: dict) -> None:
+        self.client.set_payload(
+            collection_name=self.cfg.collection_name,
+            payload=metadata,
+            points=Filter(must=[FieldCondition(key="zotero_key", match=MatchValue(value=zotero_key))]),
+            wait=True,
+        )
+
     def delete_paper(self, zotero_key: str) -> None:
-        """Remove all chunks of one paper (used before re-indexing a changed paper)."""
+        """Remove all chunks belonging to a deleted attachment."""
         self.client.delete(
             collection_name=self.cfg.collection_name,
             points_selector=Filter(
@@ -177,6 +225,7 @@ class VectorStore:
             )
 
         points = []
+        metadata = paper_metadata(paper)
         for chunk, emb in zip(chunks, embeddings):
             payload = {
                 "zotero_key": paper.zotero_key,
@@ -186,14 +235,7 @@ class VectorStore:
                 "page_end": chunk.page_end,
                 "chunk_idx": chunk.chunk_idx,
                 "text": chunk.text,
-                "filename": paper.filename,
-                # Optional BibTeX metadata
-                "title": paper.title,
-                "authors": paper.authors,
-                "year": paper.year,
-                "doi": paper.doi,
-                "citation_key": paper.citation_key,
-                "display_name": paper.display_name,
+                **metadata,
             }
             points.append(
                 PointStruct(
