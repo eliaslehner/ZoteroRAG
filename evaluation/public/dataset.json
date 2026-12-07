@@ -1,0 +1,252 @@
+{
+  "description": "Evidence-retrieval questions about five published EEG studies. Each excerpt identifies an answering passage on a one-based physical PDF page. The manifest lists article credits and licenses. Excerpts follow the extraction pipeline for line breaks, whitespace and ligatures.",
+  "chunking": {
+    "chunk_size": 2500,
+    "chunk_overlap": 500,
+    "min_chunk_chars": 200
+  },
+  "documents": [
+    {
+      "id": "single-channel-imagery",
+      "pdf": "pdfs/0098019.pdf"
+    },
+    {
+      "id": "novice-screening",
+      "pdf": "pdfs/0207351.pdf"
+    },
+    {
+      "id": "flicker-parameters",
+      "pdf": "pdfs/0112099.pdf"
+    },
+    {
+      "id": "face-speller",
+      "pdf": "pdfs/0130325.pdf"
+    },
+    {
+      "id": "hospital-alarms",
+      "pdf": "pdfs/0281680.pdf"
+    }
+  ],
+  "queries": [
+    {
+      "id": "ge-regions",
+      "query": "From which two scalp regions could a single electrode distinguish among four imagined movements?",
+      "evidence": [
+        {
+          "document": "single-channel-imagery",
+          "page": 6,
+          "quote": "sensorimotor and forehead areas"
+        }
+      ]
+    },
+    {
+      "id": "ge-reference",
+      "query": "For the four-way task decoded from individual electrodes, which site behind the ear provided the electrical reference?",
+      "evidence": [
+        {
+          "document": "single-channel-imagery",
+          "page": 2,
+          "quote": "left mastoid served as a reference"
+        }
+      ]
+    },
+    {
+      "id": "ge-spectral-window",
+      "query": "How long was each segment used to estimate the spectrum at a single electrode, in samples, and how much did successive segments overlap?",
+      "evidence": [
+        {
+          "document": "single-channel-imagery",
+          "page": 2,
+          "quote": "50% overlapped Hamming window of size 128 samples"
+        }
+      ]
+    },
+    {
+      "id": "ge-validation",
+      "query": "How many held-out partitions contributed to the reported score for distinguishing four imagined movements from a single recording site?",
+      "evidence": [
+        {
+          "document": "single-channel-imagery",
+          "page": 4,
+          "quote": "10-fold cross-validation procedure"
+        }
+      ]
+    },
+    {
+      "id": "sannelli-session",
+      "query": "How long did the novices spend in the BCI session on their second visit, and how many recording blocks did it include?",
+      "evidence": [
+        {
+          "document": "novice-screening",
+          "page": 4,
+          "quote": "5 hours and consisted of 10 EEG recordings"
+        }
+      ]
+    },
+    {
+      "id": "sannelli-completion",
+      "query": "How many first-time Berlin BCI users completed every block that showed how the computer interpreted their intended movement?",
+      "evidence": [
+        {
+          "document": "novice-screening",
+          "page": 5,
+          "quote": "67 (83.75%) performed all three feedback runs"
+        }
+      ]
+    },
+    {
+      "id": "sannelli-predictor",
+      "query": "How much of the variation in novices’ online performance could the resting sensorimotor rhythm measure explain?",
+      "evidence": [
+        {
+          "document": "novice-screening",
+          "page": 26,
+          "quote": "r2 = 28% of the variance"
+        }
+      ]
+    },
+    {
+      "id": "sannelli-emotion",
+      "query": "Among the feelings that novices rated after a run, which one lacked a significant relationship with their ability to steer the display?",
+      "evidence": [
+        {
+          "document": "novice-screening",
+          "page": 27,
+          "quote": "all except for anger"
+        }
+      ]
+    },
+    {
+      "id": "duszyk-area",
+      "query": "How did the Warsaw experiment keep its comparison of round and angular lights from also testing how much of the screen was lit?",
+      "evidence": [
+        {
+          "document": "flicker-parameters",
+          "page": 3,
+          "quote": "both had equal surface areas"
+        }
+      ]
+    },
+    {
+      "id": "duszyk-colour",
+      "query": "Which two colors produced the most light against the dark background in the flickering-target experiment?",
+      "evidence": [
+        {
+          "document": "flicker-parameters",
+          "page": 6,
+          "quote": "white and yellow were the brightest"
+        }
+      ]
+    },
+    {
+      "id": "duszyk-size",
+      "query": "How did the strength of the EEG response change as the flickering target occupied more of the screen?",
+      "evidence": [
+        {
+          "document": "flicker-parameters",
+          "page": 5,
+          "quote": "The relative power increased with the size of the stimulus."
+        }
+      ]
+    },
+    {
+      "id": "duszyk-fixation",
+      "query": "What benefit did viewers report from a small central mark that persuaded the researchers to test it again?",
+      "evidence": [
+        {
+          "document": "flicker-parameters",
+          "page": 3,
+          "quote": "helped them to concentrate"
+        }
+      ]
+    },
+    {
+      "id": "li-portrait",
+      "query": "Whose photograph appeared over the letters in the face-based P300 spelling experiment?",
+      "evidence": [
+        {
+          "document": "face-speller",
+          "page": 3,
+          "quote": "a familiar face (David Beckham)"
+        }
+      ]
+    },
+    {
+      "id": "li-tie",
+      "query": "When several letters were equally plausible to the face-based speller, how did the software break the tie?",
+      "evidence": [
+        {
+          "document": "face-speller",
+          "page": 6,
+          "quote": "select the last output"
+        }
+      ]
+    },
+    {
+      "id": "li-best-performance",
+      "query": "What accuracy and information transfer rate did the best-performing participant achieve with green portraits during online spelling?",
+      "evidence": [
+        {
+          "document": "face-speller",
+          "page": 9,
+          "quote": "accuracy of 96.7% and an ITR of 48.2 bits min-1"
+        }
+      ]
+    },
+    {
+      "id": "li-stimulus-interval",
+      "query": "If flashes were brought closer together to speed up letter entry, what two changes did the authors expect in the positive electrical response?",
+      "evidence": [
+        {
+          "document": "face-speller",
+          "page": 13,
+          "quote": "smaller P300 amplitudes and larger latencies"
+        }
+      ]
+    },
+    {
+      "id": "ribeiro-cohort",
+      "query": "How large was the sample in the EEG phase of the hospital alarm study, and how many of those listeners were women?",
+      "evidence": [
+        {
+          "document": "hospital-alarms",
+          "page": 5,
+          "quote": "29 healthy young adults (22 females)"
+        }
+      ]
+    },
+    {
+      "id": "ribeiro-passive",
+      "query": "Did listeners have to do anything when they heard a rare ward alarm during the brain recording?",
+      "evidence": [
+        {
+          "document": "hospital-alarms",
+          "page": 7,
+          "quote": "no requirement for behavioural answers"
+        }
+      ]
+    },
+    {
+      "id": "ribeiro-reference",
+      "query": "Where did the researchers place the electrode used as the offline reference in the hospital alarm experiment?",
+      "evidence": [
+        {
+          "document": "hospital-alarms",
+          "page": 8,
+          "quote": "tip of the nose"
+        }
+      ]
+    },
+    {
+      "id": "ribeiro-response-speed",
+      "query": "Which level of clinical urgency did listeners process more quickly when deliberately responding to the alert sounds?",
+      "evidence": [
+        {
+          "document": "hospital-alarms",
+          "page": 13,
+          "quote": "faster conscious processing for MP"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "description": "Publisher PDFs for the public EEG retrieval dataset. Evidence excerpts are credited to the authors listed for each document. Line breaks, whitespace and ligatures have been normalized.",
+  "documents": [
+    {
+      "id": "single-channel-imagery",
+      "filename": "0098019.pdf",
+      "title": "Classification of Four-Class Motor Imagery Employing Single-Channel Electroencephalography",
+      "authors": "Ge S, Wang R, Yu D",
+      "year": 2014,
+      "journal": "PLOS ONE",
+      "doi": "10.1371/journal.pone.0098019",
+      "source_url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0098019",
+      "download_url": "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0098019&type=printable",
+      "sha256": "589440d0e4b4faf9946a7a8e142644dd08f785b186c0d2f3bc49ed7c0e662351",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "id": "novice-screening",
+      "filename": "0207351.pdf",
+      "title": "A large scale screening study with a SMR-based BCI: Categorization of BCI users and differences in their SMR activity",
+      "authors": "Sannelli C, Vidaurre C, Müller K-R, Blankertz B",
+      "year": 2019,
+      "journal": "PLOS ONE",
+      "doi": "10.1371/journal.pone.0207351",
+      "source_url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0207351",
+      "download_url": "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0207351&type=printable",
+      "sha256": "a588044ff5f789980821c86aaf07fe63afefc6ac7fce4cad3634c12d785499be",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "id": "flicker-parameters",
+      "filename": "0112099.pdf",
+      "title": "Towards an Optimization of Stimulus Parameters for Brain-Computer Interfaces Based on Steady State Visual Evoked Potentials",
+      "authors": "Duszyk A, Bierzyńska M, Radzikowska Z, Milanowski P, Kuś R, Suffczyński P, Michalska M, Łabęcki M, Zwoliński P, Durka P",
+      "year": 2014,
+      "journal": "PLOS ONE",
+      "doi": "10.1371/journal.pone.0112099",
+      "source_url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0112099",
+      "download_url": "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0112099&type=printable",
+      "sha256": "7cff1ef16f56efd95ce67334ecb36fd7c12e24d664cd73f4f3b11e30c655cc8a",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "id": "face-speller",
+      "filename": "0130325.pdf",
+      "title": "Use of a Green Familiar Faces Paradigm Improves P300-Speller Brain-Computer Interface Performance",
+      "authors": "Li Q, Liu S, Li J, Bai O",
+      "year": 2015,
+      "journal": "PLOS ONE",
+      "doi": "10.1371/journal.pone.0130325",
+      "source_url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0130325",
+      "download_url": "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0130325&type=printable",
+      "sha256": "4639897d77f8112c6a7f6e1fdddce2acecdeea022d77e111904ad8a0e2d922e4",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    {
+      "id": "hospital-alarms",
+      "filename": "0281680.pdf",
+      "title": "Capturing the attentional response to clinical auditory alarms: An ERP study on priority pulses",
+      "authors": "Ribeiro Ferreira V, Pereira AR, Vieira J, Pereira F, Marques R, Campos G, Sampaio A, Crego A",
+      "year": 2023,
+      "journal": "PLOS ONE",
+      "doi": "10.1371/journal.pone.0281680",
+      "source_url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0281680",
+      "download_url": "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0281680&type=printable",
+      "sha256": "e012971dac9d61945433a3def5794f91faac53056c24601cff3d8cbb5c9d465e",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/"
+    }
+  ]
+}
