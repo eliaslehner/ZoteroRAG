@@ -2,7 +2,8 @@
 
 Check a claim from an English manuscript against the papers in your Zotero library. Enter the claim in the terminal, or ask a research question when you need a source. Each hit gives you the passage in the paper's own words, its attachment key and the physical PDF page range. A connected agent can run the same search through the Model Context Protocol (MCP) and read the surrounding text with you.
 
-[Quickstart](#quickstart) · [Connect a client](#connect-a-client) · [MCP tools](#mcp-tools)
+<!-- After recording, show the demo here: ![Find a passage and its PDF page in Claude Desktop](docs/assets/demo.gif) -->
+[Quickstart](#quickstart) · [Connect a client](#connect-a-client) · [Results](#results) · [Demo script](docs/demo-script.md)
 
 ## Checking a claim against the source
 
@@ -62,7 +63,7 @@ python -m indexer.build_index --limit 3
 python -m scripts.test_search "What outcome did the authors measure?"
 ```
 
-Run `python -m indexer.build_index` to add the rest of the library. Later builds skip unchanged PDFs. To include authors, years and citation keys, set `paths.better_bibtex_json` to a Better CSL JSON export. [Configuration options](config.example.toml)
+Run `python -m indexer.build_index` to add the rest of the library. Full builds remove deleted attachments and refresh changed metadata. ZoteroRAG reads each attachment's parent record from a temporary copy of `zotero.sqlite`. A Better CSL JSON export can supply missing fields and citation keys. [Configuration options](config.example.toml)
 
 ## Connect a client
 
@@ -78,21 +79,81 @@ Codex and other stdio MCP clients can launch the same command, `python -m mcp_se
 | `list_papers` | Look up a paper’s attachment key and metadata. |
 | `verify_claim` | Find passages for a claim in one attachment. |
 | `get_paper_context` | Read nearby passages by attachment key and PDF page or chunk index. |
+| `reindex` | Update the open library in the background. Set `status_only` to check progress. |
 
 `verify_claim` returns `REVIEW_PASSAGES` when it finds passages for the attachment. Read them to decide whether the paper supports, qualifies or contradicts the claim. Context passages from `get_paper_context` are selected by position and carry a fixed `score` of `1.0`. PDF pages count from 1, including covers. Check the printed page label before citing.
 
 ## Models and indexes
 
-The default model is Qwen3-Embedding-4B. Compare it with Granite, Harrier or Nemotron using questions with known source passages from your own papers. [Model presets and evaluation guide](docs/evaluation.md)
+The example configuration uses Qwen3-Embedding-4B with dense retrieval. For a lower-memory option, copy the Granite preset's `[embedding]` section into your local configuration, set `qdrant.retrieval_mode = "hybrid"` and give the collection a new name. Nemotron with dense retrieval returned the most annotated passages in the top five across the two benchmarks. [Model presets and evaluation guide](docs/evaluation.md)
 
 <details>
 <summary>Changing models, upgrading an old index or moving between machines</summary>
 
 - Give each document embedding model its own `qdrant.collection_name` and rebuild when you change models.
+- To try lexical search on a dense index, choose a new collection name in your local config, set `qdrant.retrieval_mode = "hybrid"` and run the indexer. To add the cross-encoder, select `"hybrid+rerank"` on the same hybrid collection. Keep the original config to reopen the dense index.
 - For an unlabelled legacy index, use its original settings with `python -m indexer.build_index --adopt-legacy-index`. A subsequent build with `--force` adds missing end pages. If the original settings are uncertain, start a new collection.
 - To move an index, close clients using the local store before copying the entire Qdrant directory. Use matching embedding settings on both machines. If the store is locked, close the process that owns it and retry.
 
 </details>
+
+## Results
+
+The public benchmark has 20 English questions over five EEG papers. The private benchmark has 40 English questions over 46 documents. A hit must return the annotated passage from the correct paper and physical PDF page. Article licenses and the instructions for reproducing the public run are in the [evaluation guide](docs/evaluation.md).
+
+Nemotron with dense retrieval found the most top-five evidence on both sets, tying its hybrid variant on the public set. Granite with hybrid retrieval matched Qwen dense on the public set and found one more private passage, with a much smaller memory footprint. With 20 and 40 questions, the intervals are wide, and a different passage that also supports the claim can count as a miss.
+
+<details>
+<summary>Public EEG papers · 20 questions</summary>
+
+| Model | Mode | Hit@1 % (95% CI) | Hit@5 % (95% CI) | MRR@5 (95% CI) | Index (s) | Median query (ms) | Peak PyTorch VRAM (MiB) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Qwen/Qwen3-Embedding-4B | dense | 30.0 [10.0, 50.0] | 60.0 [40.0, 80.0] | 0.399 [0.222, 0.592] | 23.895 | 43.34 | 8,824 |
+| Qwen/Qwen3-Embedding-4B | hybrid | 30.0 [10.0, 50.0] | 65.0 [45.0, 85.0] | 0.439 [0.260, 0.622] | 23.939 | 36.36 | 8,824 |
+| Qwen/Qwen3-Embedding-4B | hybrid+rerank | 25.0 [10.0, 45.0] | 60.0 [40.0, 80.0] | 0.356 [0.189, 0.533] | 23.939 | 71.80 | 8,824 |
+| ibm-granite/granite-embedding-311m-multilingual-r2 | dense | 20.0 [5.0, 40.0] | 40.0 [20.0, 60.0] | 0.268 [0.103, 0.450] | 7.334 | 14.42 | 737 |
+| ibm-granite/granite-embedding-311m-multilingual-r2 | hybrid | 30.0 [10.0, 50.0] | 60.0 [40.0, 80.0] | 0.372 [0.194, 0.568] | 7.378 | 10.75 | 737 |
+| ibm-granite/granite-embedding-311m-multilingual-r2 | hybrid+rerank | 30.0 [10.0, 50.0] | 65.0 [45.0, 85.0] | 0.414 [0.241, 0.600] | 7.378 | 42.81 | 872 |
+| microsoft/harrier-oss-v1-270m | dense | 20.0 [5.0, 40.0] | 45.0 [25.0, 65.0] | 0.292 [0.129, 0.467] | 7.557 | 21.85 | 621 |
+| microsoft/harrier-oss-v1-270m | hybrid | 25.0 [10.0, 45.0] | 65.0 [45.0, 85.0] | 0.412 [0.250, 0.588] | 7.602 | 21.84 | 621 |
+| microsoft/harrier-oss-v1-270m | hybrid+rerank | 30.0 [10.0, 50.0] | 65.0 [45.0, 85.0] | 0.418 [0.243, 0.602] | 7.602 | 58.45 | 779 |
+| nvidia/Nemotron-3-Embed-1B-BF16 | dense | 30.0 [10.0, 50.0] | 75.0 [55.0, 90.0] | 0.430 [0.263, 0.605] | 14.601 | 17.20 | 2,758 |
+| nvidia/Nemotron-3-Embed-1B-BF16 | hybrid | 20.0 [5.0, 40.0] | 75.0 [55.0, 90.0] | 0.420 [0.273, 0.575] | 14.645 | 16.94 | 2,758 |
+| nvidia/Nemotron-3-Embed-1B-BF16 | hybrid+rerank | 30.0 [10.0, 50.0] | 60.0 [40.0, 80.0] | 0.396 [0.217, 0.592] | 14.645 | 50.49 | 2,758 |
+
+</details>
+
+<details>
+<summary>Private research corpus · 40 questions</summary>
+
+The private questions and source passages are withheld for copyright and confidentiality. Only aggregate measurements are published.
+
+| Model | Mode | Hit@1 % (95% CI) | Hit@5 % (95% CI) | MRR@5 (95% CI) | Index (s) | Median query (ms) | Peak PyTorch VRAM (MiB) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Qwen/Qwen3-Embedding-4B | dense | 27.5 [15.0, 42.5] | 55.0 [40.0, 70.0] | 0.375 [0.249, 0.506] | 131.287 | 39.39 | 9,449 |
+| Qwen/Qwen3-Embedding-4B | hybrid | 30.0 [17.5, 45.0] | 55.0 [40.0, 70.0] | 0.399 [0.268, 0.535] | 131.644 | 50.91 | 9,449 |
+| Qwen/Qwen3-Embedding-4B | hybrid+rerank | 27.5 [15.0, 42.5] | 47.5 [32.5, 62.5] | 0.344 [0.212, 0.481] | 131.644 | 74.16 | 9,449 |
+| ibm-granite/granite-embedding-311m-multilingual-r2 | dense | 12.5 [2.5, 22.5] | 45.0 [30.0, 60.0] | 0.265 [0.165, 0.375] | 17.157 | 10.93 | 826 |
+| ibm-granite/granite-embedding-311m-multilingual-r2 | hybrid | 22.5 [10.0, 35.0] | 57.5 [42.5, 72.5] | 0.338 [0.223, 0.461] | 17.486 | 11.35 | 826 |
+| ibm-granite/granite-embedding-311m-multilingual-r2 | hybrid+rerank | 27.5 [15.0, 42.5] | 47.5 [32.5, 62.5] | 0.335 [0.204, 0.471] | 17.486 | 47.50 | 873 |
+| microsoft/harrier-oss-v1-270m | dense | 2.5 [0.0, 7.5] | 17.5 [7.5, 30.0] | 0.082 [0.025, 0.151] | 19.428 | 31.69 | 689 |
+| microsoft/harrier-oss-v1-270m | hybrid | 10.0 [2.5, 20.0] | 42.5 [27.5, 57.5] | 0.197 [0.108, 0.298] | 19.909 | 31.43 | 689 |
+| microsoft/harrier-oss-v1-270m | hybrid+rerank | 25.0 [12.5, 37.5] | 47.5 [32.5, 62.5] | 0.312 [0.188, 0.445] | 19.909 | 60.77 | 779 |
+| nvidia/Nemotron-3-Embed-1B-BF16 | dense | 27.5 [15.0, 42.5] | 62.5 [47.5, 77.5] | 0.419 [0.296, 0.546] | 42.486 | 13.32 | 3,142 |
+| nvidia/Nemotron-3-Embed-1B-BF16 | hybrid | 25.0 [12.5, 40.0] | 60.0 [45.0, 75.0] | 0.378 [0.256, 0.506] | 42.940 | 28.07 | 3,142 |
+| nvidia/Nemotron-3-Embed-1B-BF16 | hybrid+rerank | 27.5 [15.0, 42.5] | 50.0 [35.0, 65.0] | 0.351 [0.224, 0.487] | 42.940 | 55.27 | 3,142 |
+
+</details>
+
+The tables show 95% bootstrap intervals over questions. Timings cover in-memory retrieval on an NVIDIA GeForce RTX 5080. Index time includes loading the embedding model and encoding the passages. Median query time follows a warmup. Peak memory is the maximum allocated by PyTorch during indexing or search. PDF extraction, Qdrant persistence and MCP transport are outside these measurements.
+
+## Design decisions
+
+- **Cite PDF pages.** A reader can open the physical page range even after an index rebuild changes the chunk numbers. The attachment key distinguishes PDF editions.
+- **Read the passage before citing it.** A paper can discuss the same outcome and report the opposite direction. `verify_claim` returns the wording and location so the reader can judge support or contradiction in context.
+- **Record how the index was built.** The collection stores the model identity and chunking settings. A change in model or page segmentation requires a separate collection so a search uses comparable vectors.
+- **Keep the library local.** PDF extraction, ranking and storage run on your machine. A connected MCP client receives the passages it requests.
+- **Make lexical search selectable.** Matching terms and numbers alongside dense similarity raised top-five recall for both small encoders. Nemotron did best with dense search alone. The optional cross-encoder adds a second scoring pass and had mixed results across models.
 
 ## Development
 
@@ -103,4 +164,4 @@ python -m pip install -e ".[dev]"
 python -m pytest -q
 ```
 
-[Indexer](indexer/) · [MCP server](mcp_server/) · [Evaluation](evaluation/) · [Utility scripts](scripts/) · [Tests](tests/)
+[Indexer](indexer/) · [MCP server](mcp_server/) · [Evaluation](evaluation/) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

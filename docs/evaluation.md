@@ -8,10 +8,48 @@ From the repository root, activate the project's Python environment. The bundled
 
 ```sh
 python -m evaluation.run --dataset evaluation/example.json --validate-only
-python -m evaluation.run --dataset evaluation/example.json --config evaluation/models/granite-r2.toml --config evaluation/models/nemotron-1b.toml --config evaluation/models/harrier-270m.toml --config evaluation/models/qwen3-4b.toml --top-k 5 --output evaluation/results/comparison.json --allow-download
+python -m evaluation.fetch_public
+python -m evaluation.run --dataset evaluation/public/dataset.json --validate-only --top-k 5
 ```
 
-On the first model run, `--allow-download` lets the loader fetch the pinned model files from Hugging Face. Omit it for an offline run once the weights are cached. For a custom cache, set `HF_HOME` to its root before starting Python. The evaluator embeds each model's copy of the same passages in a fresh process. It ranks the entire corpus by cosine similarity in memory, independently of your Qdrant library.
+The public reference set covers five EEG papers. The fetcher verifies each publisher PDF against the checksum in the [source and license manifest](../evaluation/public/manifest.json). For a private comparison, keep the approved reference set under `evaluation/private/` and reference the original PDFs outside the repository. Drafts can be validated before the gold passages are approved.
+
+Run the following PowerShell commands in the active environment. They produce one JSON per model and corpus and one aggregate Markdown table per corpus. For a public-only run, keep just the public entry in the dataset list.
+
+```powershell
+$datasets = [ordered]@{
+    public = "evaluation/public/dataset.json"
+    private = "evaluation/private/thesis.json"
+}
+foreach ($corpus in $datasets.Keys) {
+    $reports = foreach ($preset in "granite-r2", "harrier-270m", "nemotron-1b", "qwen3-4b") {
+        $report = "evaluation/results/$corpus/$preset.json"
+        python -m evaluation.run --dataset $datasets[$corpus] --config "evaluation/models/$preset.toml" --mode dense --mode hybrid --mode hybrid+rerank --rerank-top-n 20 --top-k 5 --output $report
+        if ($LASTEXITCODE) { throw "Benchmark failed for $corpus and $preset" }
+        $report
+    }
+    python -m evaluation.report_table @reports --output "evaluation/results/$corpus/table.md"
+    if ($LASTEXITCODE) { throw "Table generation failed for $corpus" }
+}
+```
+
+By default the model loader runs offline. Add `--allow-download` to the public model runs to populate the cache on a fresh machine, or set `HF_HOME` to an existing cache before starting Python. Each model encodes the corpus once and reuses those vectors across its three runs. The benchmark ranks passages in memory. Extraction, Qdrant writes and the MCP client are outside the measured times.
+
+The published run used Python 3.11.15 on Windows with an NVIDIA GeForce RTX 5080, PyTorch 2.11.0+cu128, sentence-transformers 5.4.1, Transformers 5.5.4, NumPy 2.4.4, PyMuPDF 1.27.2.2 and langchain-text-splitters 1.1.2. The public dataset fingerprint was `efb221013e1709932e51d23f5aa1cab30f08f206f91f1251fa87f95e7be66c7e`. Check this value after PDF extraction when reproducing a run.
+
+### Retrieval modes
+
+| Mode | Passage ranking |
+|---|---|
+| `dense` | Rank all passages by cosine similarity to the encoded query. |
+| `hybrid` | Combine the dense ranking with BM25 using reciprocal rank fusion. A lexical match on a number or technical term contributes a second rank. |
+| `hybrid+rerank` | Run a cross-encoder on the first 20 hybrid candidates and return the five highest scoring passages. A passage outside the candidate set cannot be recovered. |
+
+BM25 uses case-folded words and numbers, with `k1=1.2` and `b=0.75`. Fusion uses one-based ranks, a constant of 60 and equal weights. The reranker is the Apache-2.0 MS MARCO MiniLM L6 v2 model. It scores the query and passage together with a 512-token input limit. [Pinned model card](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2/blob/233902d25c440f23af6f7d6e94d2946bac0bee0a/README.md)
+
+The CLI and MCP share a Qdrant implementation. For a hybrid collection, both candidate lists use the requested paper or year filter. The first hybrid search after adding, replacing or deleting text refreshes the BM25 weights for the current corpus. Later searches reuse those weights. `mcp.rerank_top_n` controls how many candidates the optional cross-encoder reads and defaults to 20. Hybrid results label their scores as reciprocal rank fusion scores or cross-encoder logits.
+
+An independent checkout reproduced all public top-five rankings from newly fetched PDFs. As a separate application check, the five papers were indexed in local Qdrant. For Granite, the MCP server returned the same first-evidence rank as the benchmark for every public question in both hybrid modes. The demo question also returned its source through the terminal and the MCP context tool.
 
 ### Models in the comparison
 
@@ -28,7 +66,7 @@ The model files pin Hugging Face revisions. Qwen uses FP16. The other three use 
 
 For a statement drawing on someone else's work, mark the cited paper's original evidence. For an original measurement or finding, mark the thesis itself. Include the thesis, original papers and related papers together so a restatement of the claim competes with the source that actually reports it.
 
-Keep custom datasets and reports under `evaluation/private/`. The example below shows the file layout. Replace the illustrative text with a short excerpt you have checked on the actual PDF page.
+Keep private datasets under `evaluation/private/` and measured reports under `evaluation/results/`. Replace the illustrative text below with a short excerpt you have checked on the actual PDF page.
 
 ```json
 {
@@ -60,6 +98,9 @@ Paths resolve relative to the dataset file and can also be absolute. Count PDF p
 | `mrr@k` | Mean reciprocal rank of the first matching passage. Rank 2 contributes 0.5, a miss contributes 0 |
 | `first_evidence_rank` | Rank to inspect for one question. A null value means no annotated passage appeared in the first k |
 | `queries_without_matching_chunks` | Quotes found on a source page but absent from all eligible chunks. Inspect extraction, chunk boundaries and the page mapping |
-| `peak_torch_allocated_mib` | Peak memory allocated by PyTorch on CUDA during that model run. Other GPU processes and driver memory are outside this figure |
+| `confidence_intervals` | 95% percentile bootstrap intervals for Hit@1, Hit@k and MRR@k, resampling questions with replacement |
+| `index_seconds` | Time to load the embedding model and encode the passages, including lexical index construction in the hybrid modes |
+| `query_latency_ms` | Median and 95th percentile across individual questions after one warmup query per mode. Includes query encoding, ranking and any reranking |
+| `peak_torch_allocated_mib` | Larger of the shared document-encoding peak and the mode's loading, warmup and retrieval peak on CUDA. Other GPU processes and driver memory are outside this figure |
 
-Compare reports with the same dataset fingerprint, chunking and k. The timings separate model loading plus corpus encoding from query encoding plus ranking. Read misses alongside their top passages. A different excerpt can be valid evidence, especially if only one quote per question was annotated. Similarity and rank alone cannot determine whether a claim follows from a passage.
+Generate each table from reports with the same dataset fingerprint, chunking and k. Timing reflects the measured machine and run. The bootstrap represents uncertainty across the annotated questions. With a small reference set, a handful of different hits can move the rankings considerably. Read misses alongside their top passages. A different excerpt can be valid evidence, especially if only one quote per question was annotated. Similarity and rank alone cannot determine whether a claim follows from a passage.
