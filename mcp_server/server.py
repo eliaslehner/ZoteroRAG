@@ -323,6 +323,7 @@ def main():
         stream=sys.stderr,  # MCP uses stdout for protocol — log to stderr
     )
     engine = SearchEngine(cfg)
+    engine.embedder.warmup()
     reindex_job = ReindexJob(cfg, engine.store, engine.embedder)
     watchdog = threading.Thread(
         target=_parent_watchdog,

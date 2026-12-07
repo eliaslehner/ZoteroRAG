@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
-from functools import cached_property
+from concurrent.futures import Future
 from pathlib import Path
+from threading import Lock, Thread
 
 import numpy as np
 
@@ -20,15 +21,45 @@ class Embedder:
         self.cfg = cfg
         self._cache_folder = str(hf_cache / "hub") if hf_cache is not None else None
         self._query_prefix, self._doc_prefix = cfg.prefixes()
-        self._device = resolve_device(cfg.device)
-        logger.info("Embedder will use device: %s", self._device)
+        self._load_lock = Lock()
+        self._model_future: Future | None = None
 
-    @cached_property
+    def warmup(self) -> Future:
+        """Start loading once. Both encoders wait on the same result or error."""
+        with self._load_lock:
+            if self._model_future is None:
+                future = Future()
+                future.set_running_or_notify_cancel()
+                loader = Thread(target=self._load_into, args=(future,), name="model-loader",
+                                daemon=True)
+                loader.start()
+                self._model_future = future
+            return self._model_future
+
+    def _load_into(self, future: Future) -> None:
+        try:
+            model = self._load_model()
+        except BaseException as exc:
+            logger.exception("Could not load embedding model %s", self.cfg.model_name)
+            future.set_exception(exc)
+        else:
+            future.set_result(model)
+
+    @property
     def model(self):
-        """Lazy-load the model — only when first embedding happens."""
+        return self.warmup().result()
+
+    @model.setter
+    def model(self, value):
+        with self._load_lock:
+            self._model_future = Future()
+            self._model_future.set_result(value)
+
+    def _load_model(self):
         import torch
         from sentence_transformers import SentenceTransformer
 
+        device = resolve_device(self.cfg.device)
         dtype_map = {
             "float16": torch.float16,
             "bfloat16": torch.bfloat16,
@@ -37,14 +68,14 @@ class Embedder:
         dtype = dtype_map[self.cfg.dtype]
 
         # MPS doesn't support float16 for all ops — use float32 fallback
-        if self._device == "mps" and dtype == torch.float16:
+        if device == "mps" and dtype == torch.float16:
             logger.info("MPS detected — using float32 (MPS has limited fp16 support)")
             dtype = torch.float32
 
-        logger.info("Loading %s on %s (%s)...", self.cfg.model_name, self._device, dtype)
+        logger.info("Loading %s on %s (%s)...", self.cfg.model_name, device, dtype)
         model = SentenceTransformer(
             self.cfg.model_name,
-            device=self._device,
+            device=device,
             revision=self.cfg.revision,
             cache_folder=self._cache_folder,
             model_kwargs={"dtype": dtype},
