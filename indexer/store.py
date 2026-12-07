@@ -20,6 +20,8 @@ from qdrant_client.models import (
     HasIdCondition,
     MatchValue,
     PointStruct,
+    SparseVector,
+    SparseVectorParams,
     VectorParams,
 )
 
@@ -27,6 +29,7 @@ from .chunk import Chunk
 from .config import ChunkingConfig, Config, QdrantConfig
 from .extract import Paper
 from .locking import diagnose_lock_failure, install_shutdown_hooks
+from .sparse import SPARSE_IDENTITY, SPARSE_NAME, SparseIndex
 
 logger = logging.getLogger(__name__)
 
@@ -89,13 +92,18 @@ class VectorStore:
             raise
         self.cfg = cfg
         self.embed_dim = embed_dim
+        self._sparse: SparseIndex | None = None
         try:
             metadata = {}
             if identity is not None:
                 metadata["embedding"] = identity
             if chunking is not None:
                 metadata["chunking"] = asdict(chunking)
-            self._ensure_collection(metadata, adopt_legacy)
+            cache_id = self._ensure_collection(metadata, adopt_legacy)
+            if cache_id is not None:
+                # The per-collection UUID also distinguishes a recreated collection.
+                vocabulary_file = qdrant_path / f"bm25-{uuid.UUID(cache_id).hex}.json"
+                self._sparse = SparseIndex(self.client, cfg.collection_name, vocabulary_file)
         except Exception:
             self.client.close()
             raise
@@ -109,13 +117,14 @@ class VectorStore:
             adopt_legacy=adopt_legacy,
         )
 
-    def _ensure_collection(self, metadata: dict, adopt_legacy: bool) -> None:
+    def _ensure_collection(self, metadata: dict, adopt_legacy: bool) -> str | None:
         distance = {
             "Cosine": Distance.COSINE,
             "Dot": Distance.DOT,
             "Euclid": Distance.EUCLID,
         }[self.cfg.distance]
 
+        hybrid = self.cfg.retrieval_mode != "dense"
         if not self.client.collection_exists(self.cfg.collection_name):
             if adopt_legacy:
                 raise ValueError("The collection to adopt does not exist. Check your config.")
@@ -125,9 +134,13 @@ class VectorStore:
                 self.embed_dim,
                 self.cfg.distance,
             )
+            if hybrid:
+                metadata["sparse"] = SPARSE_IDENTITY
+                metadata["sparse_cache_id"] = uuid.uuid4().hex
             self.client.create_collection(
                 collection_name=self.cfg.collection_name,
                 vectors_config=VectorParams(size=self.embed_dim, distance=distance),
+                sparse_vectors_config={SPARSE_NAME: SparseVectorParams()} if hybrid else None,
                 metadata=metadata or None,
             )
             # Indexes for fast filter-by-paper
@@ -137,7 +150,7 @@ class VectorStore:
             self.client.create_payload_index(
                 self.cfg.collection_name, "paper_hash", "keyword"
             )
-            return
+            return metadata.get("sparse_cache_id")
 
         config = self.client.get_collection(self.cfg.collection_name).config
         vectors = config.params.vectors
@@ -149,6 +162,21 @@ class VectorStore:
                 "distance. Set a new qdrant.collection_name and build a separate index."
             )
         recorded = config.metadata or {}
+        sparse_vectors = config.params.sparse_vectors or {}
+        if hybrid and SPARSE_NAME not in sparse_vectors:
+            raise ValueError(
+                "This collection has no BM25 sparse vectors. Set a new qdrant.collection_name "
+                "and rebuild the hybrid index. The existing collection supports dense retrieval."
+            )
+        cache_id = None
+        if SPARSE_NAME in sparse_vectors:
+            cache_id = recorded.get("sparse_cache_id")
+            if (not cache_id or recorded.get("sparse") != SPARSE_IDENTITY
+                    or sparse_vectors[SPARSE_NAME].modifier is not None):
+                raise ValueError(
+                    "Incompatible BM25 sparse index. Set a new qdrant.collection_name "
+                    "and rebuild with the requested lexical settings."
+                )
         for field, requested in metadata.items():
             if recorded.get(field) is not None and recorded[field] != requested:
                 raise ValueError(
@@ -165,6 +193,14 @@ class VectorStore:
                     "--adopt-legacy-index once. If unsure, build a new collection."
                 )
             self.client.update_collection(self.cfg.collection_name, metadata={**recorded, **metadata})
+        return cache_id
+
+    @_with_store_lock
+    def sparse_query(self, text: str) -> SparseVector:
+        """Return BM25 query weights for the current generation of stored passages."""
+        if self._sparse is None:
+            raise ValueError("This collection supports only dense retrieval.")
+        return self._sparse.query(text)
 
     def get_indexed_hashes(self) -> dict[str, str]:
         return {key: state.paper_hash for key, state in self.get_indexed_papers().items()}
@@ -219,6 +255,8 @@ class VectorStore:
     @_with_store_lock
     def delete_paper(self, zotero_key: str) -> None:
         """Remove all chunks belonging to a deleted attachment."""
+        if self._sparse is not None:
+            self._sparse.invalidate()
         self.client.delete(
             collection_name=self.cfg.collection_name,
             points_selector=Filter(
@@ -261,6 +299,8 @@ class VectorStore:
                 )
             )
 
+        if self._sparse is not None:
+            self._sparse.invalidate()
         self.client.upsert(
             collection_name=self.cfg.collection_name,
             points=points,

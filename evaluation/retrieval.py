@@ -2,51 +2,18 @@
 
 from __future__ import annotations
 
-import math
-import re
-from collections import Counter, defaultdict
-
 import numpy as np
+
+from indexer.sparse import (
+    BM25_B as BM25_B,
+    BM25_K1 as BM25_K1,
+    BM25Index as BM25Index,
+    TOKENS as TOKENS,
+)
 
 
 MODES = ("dense", "hybrid", "hybrid+rerank")
-BM25_K1 = 1.2
-BM25_B = 0.75
 RRF_CONSTANT = 60
-# Keep a decimal number intact and split compounds and punctuation into terms.
-TOKENS = re.compile(r"\d+(?:\.\d+)?|[^\W\d_]+", re.UNICODE)
-
-
-class BM25Index:
-    """Precompute each term's Okapi BM25 contribution to matching passages."""
-
-    def __init__(self, passages: list[str]):
-        self.size = len(passages)
-        postings = defaultdict(list)
-        lengths = np.zeros(self.size)
-        for index, text in enumerate(passages):
-            terms = TOKENS.findall(text.casefold())
-            lengths[index] = len(terms)
-            for term, frequency in Counter(terms).items():
-                postings[term].append((index, frequency))
-
-        mean_length = lengths.mean() if len(lengths) else 0
-        self.weights = {}
-        for term, pairs in postings.items():
-            indices, frequencies = np.asarray(pairs).T
-            df = len(indices)
-            idf = math.log1p((self.size - df + 0.5) / (df + 0.5))
-            normalization = BM25_K1 * (1 - BM25_B + BM25_B * lengths[indices] / mean_length)
-            weights = idf * frequencies * (BM25_K1 + 1) / (frequencies + normalization)
-            self.weights[term] = (indices, weights)
-
-    def scores(self, query: str) -> np.ndarray:
-        scores = np.zeros(self.size)
-        for term, frequency in Counter(TOKENS.findall(query.casefold())).items():
-            if term in self.weights:
-                indices, weights = self.weights[term]
-                scores[indices] += frequency * weights
-        return scores
 
 
 def normalized_documents(vectors: np.ndarray) -> np.ndarray:
