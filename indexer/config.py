@@ -14,6 +14,7 @@ class PathsConfig:
     better_bibtex_json: Path | None
     qdrant_path: Path
     hf_cache: Path | None
+    zotero_sqlite: Path | None = None
 
 
 @dataclass
@@ -124,8 +125,10 @@ class Config:
             return pth if pth.is_absolute() else (project_root / pth).resolve()
 
         paths_raw = raw["paths"]
+        sqlite_path = paths_raw.get("zotero_sqlite", "~/Zotero/zotero.sqlite")
         paths = PathsConfig(
             zotero_storage=resolve(paths_raw["zotero_storage"]),
+            zotero_sqlite=resolve(sqlite_path) if sqlite_path else None,
             better_bibtex_json=(
                 resolve(paths_raw["better_bibtex_json"])
                 if paths_raw.get("better_bibtex_json")

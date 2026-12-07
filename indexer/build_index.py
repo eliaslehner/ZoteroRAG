@@ -12,7 +12,8 @@ from tqdm import tqdm
 from .chunk import chunk_paper_pages
 from .config import Config
 from .embed import Embedder
-from .extract import collect_papers, extract_pdf_pages, load_bibtex_metadata
+from .extract import collect_papers, extract_pdf_pages
+from .metadata import enrich_papers
 from .store import VectorStore, compute_paper_hash, paper_metadata
 
 log = logging.getLogger("build_index")
@@ -35,13 +36,12 @@ def build_index(
     if limit is not None and limit < 0:
         raise ValueError("limit must be zero or greater")
 
-    bibtex_metadata = None
-    if cfg.paths.better_bibtex_json:
-        bibtex_metadata = load_bibtex_metadata(cfg.paths.better_bibtex_json)
-    papers = collect_papers(cfg.paths.zotero_storage, bibtex_metadata)
+    papers = collect_papers(cfg.paths.zotero_storage)
     if limit is not None:
         papers = papers[:limit]
         log.info("Limited to %d papers", len(papers))
+    if papers:
+        enrich_papers(papers, cfg.paths)
 
     existing = store.get_indexed_papers()
     counts = dict(added=0, reindexed=0, updated_metadata=0, unchanged=0, removed=0,

@@ -2,6 +2,8 @@
 
 [paths]
 zotero_storage = "~/Zotero/storage"
+# Read parent item metadata from a temporary copy. Leave empty to disable.
+zotero_sqlite = "~/Zotero/zotero.sqlite"
 # Optional CSL JSON or Better CSL JSON export for citation keys and metadata.
 better_bibtex_json = ""
 qdrant_path = "./qdrant_storage"
