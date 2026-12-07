@@ -79,6 +79,13 @@ class ChunkingConfig:
 class QdrantConfig:
     collection_name: str
     distance: str
+    retrieval_mode: str = "dense"
+
+    def __post_init__(self):
+        if self.retrieval_mode not in {"dense", "hybrid", "hybrid+rerank"}:
+            raise ValueError("qdrant.retrieval_mode must be dense, hybrid or hybrid+rerank")
+        if self.retrieval_mode != "dense" and self.distance != "Cosine":
+            raise ValueError("Hybrid retrieval requires qdrant.distance = 'Cosine'")
 
 
 @dataclass
@@ -86,6 +93,11 @@ class MCPConfig:
     default_top_k: int
     max_top_k: int
     verify_top_k: int
+    rerank_top_n: int = 20
+
+    def __post_init__(self):
+        if type(self.rerank_top_n) is not int or self.rerank_top_n < 1:
+            raise ValueError("mcp.rerank_top_n must be a positive integer")
 
 
 @dataclass

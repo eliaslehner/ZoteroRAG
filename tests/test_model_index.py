@@ -8,7 +8,7 @@ import pytest
 from qdrant_client.models import PointStruct
 
 from indexer.chunk import chunk_paper_pages
-from indexer.config import EmbeddingConfig, QdrantConfig
+from indexer.config import EmbeddingConfig, MCPConfig, QdrantConfig
 from indexer.embed import Embedder
 from indexer.extract import PageText, Paper
 from indexer.store import VectorStore
@@ -16,6 +16,17 @@ from mcp_server.search import SearchHit
 
 
 QWEN = EmbeddingConfig("Qwen/Qwen3-Embedding-4B", "cpu", "float32", 2, 2, "Find evidence.")
+
+
+def test_legacy_config_keeps_dense_search_and_hybrid_settings_are_validated():
+    assert QdrantConfig("papers", "Cosine").retrieval_mode == "dense"
+    assert MCPConfig(5, 20, 3).rerank_top_n == 20
+    with pytest.raises(ValueError, match="retrieval_mode"):
+        QdrantConfig("papers", "Cosine", "unknown")
+    with pytest.raises(ValueError, match="Cosine"):
+        QdrantConfig("papers", "Euclid", "hybrid")
+    with pytest.raises(ValueError, match="rerank_top_n"):
+        MCPConfig(5, 20, 3, 0)
 
 
 @pytest.mark.parametrize(("name", "query", "passage"), [
