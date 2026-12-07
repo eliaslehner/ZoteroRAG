@@ -232,7 +232,7 @@ def collect_papers(
     zotero_storage: Path,
     bibtex_metadata: BibMetadata | None = None,
 ) -> list[Paper]:
-    """Walk the Zotero storage directory and collect all PDFs."""
+    """Collect one PDF per attachment, in stable Zotero key and filename order."""
     if not zotero_storage.exists():
         raise FileNotFoundError(
             f"Zotero storage directory not found: {zotero_storage}\n"
@@ -250,11 +250,17 @@ def collect_papers(
         if not re.fullmatch(r"[A-Z0-9]{8}", item_dir.name):
             continue
 
-        pdfs = list(item_dir.glob("*.pdf"))
+        pdfs = sorted(
+            (path for path in item_dir.iterdir() if path.suffix.casefold() == ".pdf" and path.is_file()),
+            key=lambda path: (path.name.casefold(), path.name),
+        )
         if not pdfs:
             continue
-        # Typically one PDF per item; take the first if multiple
         pdf = pdfs[0]
+        if len(pdfs) > 1:
+            logger.warning(
+                "Attachment %s contains %d PDFs. Using %s.", item_dir.name, len(pdfs), pdf.name
+            )
 
         paper = Paper(
             zotero_key=item_dir.name,
