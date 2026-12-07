@@ -31,15 +31,14 @@ def locked_store(path: Path):
     lock = path / ".lock"
     if not lock.exists() and any(path.iterdir()):
         check_metadata(path)
-    holders = find_qdrant_lock_holders(path)
-    if holders:
-        pids = ", ".join(str(p.pid) for p in holders)
-        raise ValueError(f"Store at {path} is in use by PID {pids}. Stop it before syncing.")
     with lock.open("a+b") as handle:
         try:
             portalocker.lock(handle, portalocker.LOCK_EX | portalocker.LOCK_NB)
         except portalocker.exceptions.LockException as exc:
-            raise ValueError(f"Store at {path} is locked. Stop its user before syncing.") from exc
+            holders = find_qdrant_lock_holders(path)
+            pids = ", ".join(str(p.pid) for p in holders)
+            owner = f" by PID {pids}" if pids else ""
+            raise ValueError(f"Store at {path} is locked{owner}. Stop its user before syncing.") from exc
         yield
 
 

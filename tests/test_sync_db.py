@@ -67,8 +67,21 @@ def test_sync_refuses_locked_store(tmp_path, busy):
 def test_sync_reports_process_holding_store(tmp_path, monkeypatch):
     src = store(tmp_path / "source", b"source")
     monkeypatch.setattr(sync_db, "find_qdrant_lock_holders", lambda path: [SimpleNamespace(pid=17)])
-    with pytest.raises(ValueError, match="PID 17"):
-        sync_db.sync(str(src), str(tmp_path / "destination"))
+    with (src / ".lock").open("a+b") as handle:
+        portalocker.lock(handle, portalocker.LOCK_EX | portalocker.LOCK_NB)
+        with pytest.raises(ValueError, match="PID 17"):
+            sync_db.sync(str(src), str(tmp_path / "destination"))
+
+
+def test_available_stores_do_not_trigger_a_system_wide_process_scan(tmp_path, monkeypatch):
+    def unexpected_scan(path):
+        pytest.fail("A free store lock already proves the store is available")
+
+    monkeypatch.setattr(sync_db, "find_qdrant_lock_holders", unexpected_scan)
+    src = store(tmp_path / "source", b"new")
+    dst = tmp_path / "destination"
+    sync_db.sync(str(src), str(dst))
+    assert contents(dst) == b"new"
 
 
 def test_sync_rejects_partial_transfer(tmp_path):
