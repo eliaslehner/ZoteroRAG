@@ -303,12 +303,22 @@ def extract_pdf_pages(pdf_path: Path) -> list[PageText]:
     return pages
 
 
+def _join_wrapped_word(match: re.Match[str]) -> str:
+    stem, following = match.groups()
+    if not stem or not following.isalnum():
+        return (stem or "") + "- "
+    # Keep a visible compound separator, as in "state-of-the-art".
+    if "-" not in stem and stem[-1].islower() and following.islower():
+        return stem
+    return stem + "-"
+
+
 def clean_text(text: str) -> str:
-    """Light cleaning — aggressive cleaning often hurts embedding quality."""
+    """Normalize PDF line wraps and ligatures for chunking and quote matching."""
     # Normalize whitespace
     text = re.sub(r"[ \t]+", " ", text)
-    # Fix hyphenated line breaks: "seman-\nticallyR" → "semantically"
-    text = re.sub(r"-\s*\n\s*", "", text)
+    # Only join across a single line ending so paragraph boundaries survive.
+    text = re.sub(r"(\b\w+(?:-\w+)*)?-[ \t]*\r?\n[ \t]*(?=(\S))", _join_wrapped_word, text)
     # Collapse triple+ newlines
     text = re.sub(r"\n{3,}", "\n\n", text)
     # Ligatures (pymupdf usually handles these, but just in case)
