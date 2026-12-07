@@ -9,10 +9,9 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import sys
 
 from indexer.config import Config
-from mcp_server.search import SearchEngine
+from mcp_server.search import HYBRID_SCORE_TYPES, SearchEngine
 
 
 def main():
@@ -48,8 +47,10 @@ def main():
     print(f"Found {len(hits)} hits.\n")
     print("=" * 80)
 
+    score_type = HYBRID_SCORE_TYPES.get(cfg.qdrant.retrieval_mode)
+    label = f"Score ({score_type})" if score_type else "Score"
     for i, hit in enumerate(hits, 1):
-        print(f"\n[{i}] Score: {hit.score:.4f}  {hit.short_reference()}")
+        print(f"\n[{i}] {label}: {hit.score:.4f}  {hit.short_reference()}")
         if hit.title:
             print(f"    Title: {hit.title}")
         if hit.authors:
@@ -58,7 +59,7 @@ def main():
                 auth += f" et al. ({len(hit.authors)} authors)"
             print(f"    Authors: {auth}")
         print(f"    File: {hit.filename}  (chunk {hit.chunk_idx})")
-        print(f"    ---")
+        print("    ---")
         # Wrap text at reasonable width
         snippet = hit.text[:600].replace("\n", " ")
         if len(hit.text) > 600:

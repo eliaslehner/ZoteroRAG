@@ -30,7 +30,7 @@ from indexer.config import Config
 from indexer.locking import _safe_close
 
 from .reindex import ReindexJob
-from .search import SearchEngine, SearchHit
+from .search import HYBRID_SCORE_TYPES, SearchEngine, SearchHit
 
 logger = logging.getLogger("zotero_rag_mcp")
 
@@ -80,7 +80,7 @@ app: Server = Server(
         "When the source is unknown, use search_papers. For a known paper, use "
         "verify_claim with its attachment key. Use list_papers to find the key if needed. "
         "If the wording is ambiguous, read the surrounding text with get_paper_context. "
-        "Search scores rank passages by similarity. Quote the relevant text and cite the "
+        "Search scores rank passages by relevance to the query. Quote the relevant text and cite the "
         "paper and PDF page or range returned. Explain whether the text supports, qualifies, "
         "or contradicts the claim, or whether the evidence is insufficient."
     ),
@@ -103,8 +103,7 @@ async def list_tools() -> list[Tool]:
         Tool(
             name="search_papers",
             description=(
-                "Semantic search across your indexed Zotero library. "
-                "Returns passages most similar to your query, ranked by relevance. "
+                "Search your indexed Zotero library for passages relevant to your query. "
                 "Year filters exclude papers without a recorded publication year."
             ),
             inputSchema={
@@ -136,7 +135,7 @@ async def list_tools() -> list[Tool]:
             description=(
                 "Retrieve passages in one paper to check a proposed citation. Read the "
                 "ranked passages in context to judge whether they support, qualify or "
-                "contradict the claim. Scores measure semantic similarity."
+                "contradict the claim. Scores rank passages for review."
             ),
             inputSchema={
                 "type": "object",
@@ -230,6 +229,8 @@ def _handle_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
                 "results_count": len(hits),
                 "hits": [_format_hit(h) for h in hits],
             }
+            if cfg.qdrant.retrieval_mode in HYBRID_SCORE_TYPES:
+                response["score_type"] = HYBRID_SCORE_TYPES[cfg.qdrant.retrieval_mode]
             if not hits and (year_min is not None or year_max is not None):
                 if not engine.has_publication_years():
                     response["message"] = (
@@ -260,14 +261,20 @@ def _handle_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
                     "page before citing it."
                 )
 
-            return _text_response({
+            response = {
                 "claim": arguments["claim"],
                 "zotero_key": arguments["zotero_key"],
                 "assessment": assessment,
                 "interpretation": interpretation,
-                "top_similarity": hits[0].score if hits else None,
                 "supporting_passages": [_format_hit(h) for h in hits],
-            })
+            }
+            top_score = hits[0].score if hits else None
+            if cfg.qdrant.retrieval_mode in HYBRID_SCORE_TYPES:
+                response["top_score"] = top_score
+                response["score_type"] = HYBRID_SCORE_TYPES[cfg.qdrant.retrieval_mode]
+            else:
+                response["top_similarity"] = top_score
+            return _text_response(response)
 
         elif name == "get_paper_context":
             hits = engine.get_paper_neighborhood(

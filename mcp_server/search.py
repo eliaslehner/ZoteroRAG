@@ -4,15 +4,24 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, asdict
+from threading import Lock
 from typing import Any
 
-from qdrant_client.models import FieldCondition, Filter, IsEmptyCondition, MatchValue, PayloadField
+from qdrant_client.models import (
+    FieldCondition, Filter, IsEmptyCondition, MatchValue, PayloadField, Prefetch, Rrf, RrfQuery,
+    ScoredPoint,
+)
 
+from evaluation.reranker import PassageReranker
+from evaluation.retrieval import RRF_CONSTANT
 from indexer.config import Config
 from indexer.embed import Embedder
+from indexer.sparse import SPARSE_NAME
 from indexer.store import VectorStore
 
 logger = logging.getLogger(__name__)
+
+HYBRID_SCORE_TYPES = {"hybrid": "rrf", "hybrid+rerank": "cross_encoder_logit"}
 
 
 @dataclass
@@ -54,6 +63,8 @@ class SearchEngine:
         self.cfg = cfg
         self.embedder = Embedder(cfg.embedding, hf_cache=cfg.paths.hf_cache)
         self.store = VectorStore.from_config(cfg)
+        self._reranker: PassageReranker | None = None
+        self._reranker_lock = Lock()
         logger.info("SearchEngine initialized — %d points in store", self.store.count())
 
     def search(
@@ -64,7 +75,9 @@ class SearchEngine:
         year_min: int | None = None,
         year_max: int | None = None,
     ) -> list[SearchHit]:
-        """Semantic search. Optionally filter by paper or year range."""
+        """Find ranked passages, optionally restricted to a paper or publication years."""
+        if top_k < 1:
+            raise ValueError("top_k must be positive")
         # Build filter
         must = []
         if zotero_key:
@@ -82,18 +95,20 @@ class SearchEngine:
         # Embed query
         query_vec = self.embedder.embed_query(query)
 
-        # Search
+        mode = self.cfg.qdrant.retrieval_mode
         with self.store.lock:
-            results = self.store.client.query_points(
-                collection_name=self.cfg.qdrant.collection_name,
-                query=query_vec.tolist(),
-                limit=top_k,
-                query_filter=query_filter,
-                with_payload=True,
-            )
+            if mode == "dense":
+                points = self.store.client.query_points(
+                    collection_name=self.cfg.qdrant.collection_name,
+                    query=query_vec.tolist(), limit=top_k, query_filter=query_filter,
+                    with_payload=True,
+                ).points
+            else:
+                limit = max(self.cfg.mcp.rerank_top_n, top_k) if mode == "hybrid+rerank" else top_k
+                points = self._hybrid_points(query, query_vec.tolist(), query_filter, limit)
 
         hits: list[SearchHit] = []
-        for point in results.points:
+        for point in points:
             p = point.payload or {}
             hits.append(
                 SearchHit(
@@ -112,7 +127,41 @@ class SearchEngine:
                     display_name=p.get("display_name"),
                 )
             )
-        return hits
+        if mode == "hybrid+rerank" and hits:
+            # GPU scoring does not hold the Qdrant lock or a reference to a live cursor.
+            with self._reranker_lock:
+                if self._reranker is None:
+                    cache = self.cfg.paths.hf_cache
+                    self._reranker = PassageReranker(
+                        self.cfg.embedding.device, cache_folder=cache / "hub" if cache else None,
+                    )
+                scores = self._reranker.score(query, [hit.text for hit in hits])
+            for hit, score in zip(hits, scores, strict=True):
+                hit.score = float(score)
+            # Preserve the fused ranking for equal cross-encoder scores.
+            hits.sort(key=lambda hit: hit.score, reverse=True)
+        return hits[:top_k]
+
+    def _hybrid_points(
+        self, query: str, dense_vector: list[float], query_filter: Filter | None, limit: int,
+    ) -> list[ScoredPoint]:
+        size = self.store.count()
+        if not size:
+            return []
+        prefetches = [Prefetch(query=dense_vector, filter=query_filter, limit=size)]
+        sparse = self.store.sparse_query(query)
+        if sparse.indices:
+            prefetches.append(Prefetch(
+                query=sparse, using=SPARSE_NAME, filter=query_filter, limit=size,
+                # The smallest positive float32 excludes zero-overlap scores.
+                score_threshold=2.0 ** -149,
+            ))
+        # Qdrant counts positions from zero. The benchmark counts ranks from one.
+        return self.store.client.query_points(
+            collection_name=self.cfg.qdrant.collection_name,
+            prefetch=prefetches, query=RrfQuery(rrf=Rrf(k=RRF_CONSTANT + 1)),
+            query_filter=query_filter, limit=limit, with_payload=True,
+        ).points
 
     def has_publication_years(self) -> bool:
         """Check whether at least one indexed passage has year metadata."""
