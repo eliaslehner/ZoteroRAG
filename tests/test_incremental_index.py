@@ -119,7 +119,11 @@ def test_changed_metadata_updates_every_payload_without_touching_vectors(cfg, st
     assert build_index(enriched, store, encoder)["unchanged"] == 1
     assert build_index(cfg, store, encoder)["updated_metadata"] == 1
     cleared, _ = store.client.scroll(collection)
-    assert all(point.payload["year"] is None for point in cleared)
+    assert {point.id for point in cleared} == {point.id for point in after}
+    for point in cleared:
+        # Qdrant may omit optional fields after their values are cleared.
+        assert point.payload.get("year") is None
+        assert point.payload.get("citation_key") is None
 
 
 @pytest.mark.parametrize("change", [{"chunk_size": 60}, {"chunk_overlap": 1}, {"min_chunk_chars": 3}])
