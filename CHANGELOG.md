@@ -13,6 +13,7 @@
 
 ### Changed
 
+- New installations use Nemotron 3 Embed 1B with dense retrieval and a dedicated `zotero_papers_nemotron_1b` collection. Existing local configurations continue to select their original model and index. [Benchmark results](README.md#results)
 - A full build removes papers whose attachments have disappeared and refreshes changed metadata without recomputing embeddings. Limited builds preserve the rest of the library.
 - Collections record the embedding and chunking settings used for indexing. The indexer checks these settings before writing to an existing collection and can adopt a legacy collection with its original settings.
 - The sync scripts accept local and SSH paths and obtain a store lock before reading or replacing index data.

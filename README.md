@@ -85,12 +85,12 @@ Codex and other stdio MCP clients can launch the same command, `python -m mcp_se
 
 ## Models and indexes
 
-The example configuration uses Qwen3-Embedding-4B with dense retrieval. For a lower-memory option, copy the Granite preset's `[embedding]` section into your local configuration, set `qdrant.retrieval_mode = "hybrid"` and give the collection a new name. Nemotron with dense retrieval returned the most annotated passages in the top five across the two benchmarks. [Model presets and evaluation guide](docs/evaluation.md)
+New configurations use Nemotron 3 Embed 1B with dense retrieval. Granite with hybrid retrieval is a smaller option for memory-constrained GPUs. Qwen3-Embedding-4B remains available for larger GPUs. [Benchmark results](#results) · [Model presets](docs/evaluation.md#models-in-the-comparison)
 
 <details>
 <summary>Changing models, upgrading an old index or moving between machines</summary>
 
-- Give each document embedding model its own `qdrant.collection_name` and rebuild when you change models.
+- Your existing local configuration still opens its original index. To switch to Nemotron, save a copy of the old configuration, then copy the new `[embedding]` section from `config.example.toml` into `config.local.toml`. Under `[qdrant]`, set `collection_name = "zotero_papers_nemotron_1b"` and `retrieval_mode = "dense"`. Run `python -m indexer.build_index` to build the separate collection.
 - To try lexical search on a dense index, choose a new collection name in your local config, set `qdrant.retrieval_mode = "hybrid"` and run the indexer. To add the cross-encoder, select `"hybrid+rerank"` on the same hybrid collection. Keep the original config to reopen the dense index.
 - For an unlabelled legacy index, use its original settings with `python -m indexer.build_index --adopt-legacy-index`. A subsequent build with `--force` adds missing end pages. If the original settings are uncertain, start a new collection.
 - To move an index, close clients using the local store before copying the entire Qdrant directory. Use matching embedding settings on both machines. If the store is locked, close the process that owns it and retry.
@@ -101,7 +101,7 @@ The example configuration uses Qwen3-Embedding-4B with dense retrieval. For a lo
 
 The public benchmark has 20 English questions over five EEG papers. The private benchmark has 40 English questions over 46 documents. A hit must return the annotated passage from the correct paper and physical PDF page. Article licenses and the instructions for reproducing the public run are in the [evaluation guide](docs/evaluation.md).
 
-Nemotron with dense retrieval found the most top-five evidence on both sets, tying its hybrid variant on the public set. Granite with hybrid retrieval matched Qwen dense on the public set and found one more private passage, with a much smaller memory footprint. With 20 and 40 questions, the intervals are wide, and a different passage that also supports the claim can count as a miss.
+Nemotron dense is the default because it returned the annotated evidence in the top five for 75% of public questions and 62.5% of private questions. Its hybrid variant tied on the public set and scored lower on the private set. With 20 and 40 questions the confidence intervals overlap, and a different passage that also supports the claim can count as a miss.
 
 <details>
 <summary>Public EEG papers · 20 questions</summary>

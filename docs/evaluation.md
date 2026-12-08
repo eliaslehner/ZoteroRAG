@@ -55,10 +55,12 @@ An independent checkout reproduced all public top-five rankings from newly fetch
 
 | Model | Dimensions | Retrieval format | Why include it |
 |---|---:|---|---|
-| Qwen3-Embedding-4B | 2,560 | Instruction on the query | Baseline for existing indexes. [Model card](https://huggingface.co/Qwen/Qwen3-Embedding-4B) |
+| Qwen3-Embedding-4B | 2,560 | Instruction on the query | Previous default and an option for larger GPUs. [Model card](https://huggingface.co/Qwen/Qwen3-Embedding-4B) |
 | Granite Embedding 311M Multilingual R2 | 768 | Plain query and passage | Small encoder for testing how much model size matters for locating evidence. [Model card](https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2) |
 | Harrier OSS v1 270M | 640 | Instruction on the query | Compact decoder with the smallest output vector of these four. [Model card](https://huggingface.co/microsoft/harrier-oss-v1-270m) |
-| Nemotron 3 Embed 1B | 2,048 | `query: ` and `passage: ` | Mid-sized encoder for comparison with the smaller models and Qwen. [Model card](https://huggingface.co/nvidia/Nemotron-3-Embed-1B-BF16) |
+| Nemotron 3 Embed 1B | 2,048 | `query: ` and `passage: ` | Default encoder for dense retrieval. [Model card](https://huggingface.co/nvidia/Nemotron-3-Embed-1B-BF16) |
+
+We chose Nemotron dense using Hit@5 because the citation workflow lets a reader inspect several passages. It led the private benchmark and shared the highest public Hit@5 with Nemotron hybrid. Granite hybrid used less GPU memory on both sets. The default configuration builds a separate `zotero_papers_nemotron_1b` collection. Existing libraries can keep using their previous model and collection. [Measured results](../README.md#results) · [Switching models](../README.md#models-and-indexes)
 
 The model files pin Hugging Face revisions. Qwen uses FP16. The other three use BF16. The instruction-based profiles use the same English EEG/BCI retrieval instruction. Adapt both instructions together for another research domain. All profiles use native output dimensions and batches of four. For CPU runs or devices with limited BF16 support, make a local copy of each profile and use `dtype = "float32"`.
 
