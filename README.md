@@ -2,7 +2,10 @@
 
 Check a claim from an English manuscript against the papers in your Zotero library. Enter the claim in the terminal, or ask a research question when you need a source. Each hit gives you the passage in the paper's own words, its attachment key and the physical PDF page range. A connected agent can run the same search through the Model Context Protocol (MCP) and read the surrounding text with you.
 
-<!-- After recording, show the demo here: ![Find a passage and its PDF page in Claude Desktop](docs/assets/demo.gif) -->
+![ZoteroRAG finds the P300 spelling study, retrieves the surrounding passage and shows PDF page 3, where the authors identify David Beckham as the familiar face.](docs/assets/demo.gif)
+
+The demo replays two local MCP tool responses. The PDF excerpt is cropped from page 3 of the original paper. [Li, Liu, Li and Bai (2015)](https://doi.org/10.1371/journal.pone.0130325) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
 [Quickstart](#quickstart) · [Connect a client](#connect-a-client) · [Results](#results) · [Demo script](docs/demo-script.md)
 
 ## Checking a claim against the source
