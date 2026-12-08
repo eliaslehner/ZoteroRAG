@@ -11,17 +11,14 @@ qdrant_path = "./qdrant_storage"
 hf_cache = ""
 
 [embedding]
-model_name = "Qwen/Qwen3-Embedding-4B"
-# Optionally pin the Hugging Face commit used to build this collection.
-# revision = "<commit SHA>"
-# auto recognises the model IDs in docs. For local paths select the model card's
-# format explicitly: instruct, plain or query_passage.
-prompt_profile = "auto"
+model_name = "nvidia/Nemotron-3-Embed-1B-BF16"
+revision = "c0c9fea93ea424587517f2c59e20db9f1d6bf615"
+prompt_profile = "query_passage"
 device = "auto"  # cuda, mps or cpu
-dtype = "float16"  # float16, bfloat16 or float32
-embed_dim = 2560  # native dimension for Qwen3-Embedding-4B
+dtype = "bfloat16"  # Use float32 on devices without BF16 support.
+embed_dim = 2048
 indexing_batch_size = 4
-query_instruction = "Given a research question or a claim, retrieve scientific passages that address it."
+query_instruction = ""
 
 [chunking]
 # All sizes in characters. Chunks store inclusive physical PDF page ranges.
@@ -31,8 +28,9 @@ min_chunk_chars = 200
 
 [qdrant]
 # Choose a new name when changing embedding models.
-collection_name = "zotero_papers"
+collection_name = "zotero_papers_nemotron_1b"
 distance = "Cosine"
+retrieval_mode = "dense"
 
 [mcp]
 default_top_k = 5
