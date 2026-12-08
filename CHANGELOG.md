@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Unreleased (0.1.0)
 
 ### Added
 
@@ -10,6 +10,7 @@
 - Compare dense retrieval with a hybrid search that combines BM25 and dense ranks. A third mode reranks the hybrid candidates with a cross-encoder.
 - Generate a Markdown table from evaluation runs with matching datasets, chunking and search depth. Each row includes query latency and bootstrap intervals for retrieval quality.
 - Reproduce the public EEG benchmark with checksummed publisher PDFs and page-level evidence. Article credits and licenses are listed in the [public manifest](evaluation/public/manifest.json).
+- Follow a local MCP search from the question to the highlighted passage on the original PDF page in the [citation demo](docs/assets/demo.gif).
 
 ### Changed
 
