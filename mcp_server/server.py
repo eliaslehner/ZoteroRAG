@@ -5,6 +5,7 @@ Tools:
     - verify_claim:     Check if a claim is supported by a specific paper
     - get_paper_context: Expand a hit with surrounding chunks
     - list_papers:      Show what's indexed
+    - reindex:          Update the index in the background or check its status
 
 Run with:
     python -m mcp_server.server
