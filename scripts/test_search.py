@@ -51,6 +51,7 @@ def main():
     label = f"Score ({score_type})" if score_type else "Score"
     for i, hit in enumerate(hits, 1):
         print(f"\n[{i}] {label}: {hit.score:.4f}  {hit.short_reference()}")
+        print(f"    Attachment key: {hit.zotero_key}")
         if hit.title:
             print(f"    Title: {hit.title}")
         if hit.authors:
@@ -60,11 +61,7 @@ def main():
             print(f"    Authors: {auth}")
         print(f"    File: {hit.filename}  (chunk {hit.chunk_idx})")
         print("    ---")
-        # Wrap text at reasonable width
-        snippet = hit.text[:600].replace("\n", " ")
-        if len(hit.text) > 600:
-            snippet += "…"
-        print(f"    {snippet}")
+        print(hit.text)
         print()
 
 
