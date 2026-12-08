@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.1.0)
+## 0.1.0 - 2026-12-08
 
 ### Added
 
@@ -21,5 +21,6 @@
 
 ### Fixed
 
+- Install a compatible MCP Python SDK so fresh environments can start the server and list its tools.
 - Preserve hyphens across wrapped scientific terms and numeric ranges. Select PDF attachments consistently across filename casing and filesystem order.
 - Respect the configured result limit when checking a claim, include context from long papers, and explain empty year-filter results when the collection lacks publication years.
