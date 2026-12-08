@@ -7,6 +7,7 @@ import logging
 import time
 from dataclasses import asdict
 
+import numpy as np
 from tqdm import tqdm
 
 from .chunk import chunk_paper_pages
@@ -72,7 +73,13 @@ def build_index(
                 counts["removed"] += 1
             log.info("No chunks meet the minimum size in %s", paper.filename)
             continue
-        embeddings = embedder.embed_documents([chunk.text for chunk in chunks], show_progress=False)
+        # Release the shared model between batches so searches can run during long papers.
+        batch_size = cfg.embedding.indexing_batch_size
+        batches = []
+        for start in range(0, len(chunks), batch_size):
+            texts = [chunk.text for chunk in chunks[start:start + batch_size]]
+            batches.append(embedder.embed_documents(texts, show_progress=False))
+        embeddings = np.concatenate(batches)
         store.upsert_paper_chunks(paper, chunks, embeddings, paper_hash)
         counts["added" if previous is None else "reindexed"] += 1
         counts["chunks"] += len(chunks)

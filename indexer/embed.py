@@ -22,6 +22,7 @@ class Embedder:
         self._cache_folder = str(hf_cache / "hub") if hf_cache is not None else None
         self._query_prefix, self._doc_prefix = cfg.prefixes()
         self._load_lock = Lock()
+        self._encode_lock = Lock()
         self._model_future: Future | None = None
 
     def warmup(self) -> Future:
@@ -97,26 +98,24 @@ class Embedder:
         show_progress: bool = True,
     ) -> np.ndarray:
         """Embed passages with the model's document prefix."""
-        embeddings = self.model.encode(
-            texts,
-            prompt=self._doc_prefix,
-            batch_size=self.cfg.indexing_batch_size,
-            show_progress_bar=show_progress,
-            convert_to_numpy=True,
-            normalize_embeddings=True,
-        )
-        return self._truncate(embeddings)
+        return self._encode(texts, self._doc_prefix, show_progress=show_progress)
 
     def embed_query(self, query: str) -> np.ndarray:
         """Embed a search query with the model's query prefix."""
-        embedding = self.model.encode(
-            [query],
-            prompt=self._query_prefix,
-            convert_to_numpy=True,
-            normalize_embeddings=True,
-            show_progress_bar=False,
-        )
-        return self._truncate(embedding)[0]
+        return self._encode([query], self._query_prefix, show_progress=False)[0]
+
+    def _encode(self, texts: list[str], prompt: str, *, show_progress: bool) -> np.ndarray:
+        model = self.model
+        with self._encode_lock:
+            embeddings = model.encode(
+                texts,
+                prompt=prompt,
+                batch_size=self.cfg.indexing_batch_size,
+                show_progress_bar=show_progress,
+                convert_to_numpy=True,
+                normalize_embeddings=True,
+            )
+        return self._truncate(embeddings)
 
     def _truncate(self, embeddings: np.ndarray) -> np.ndarray:
         """Truncate to Matryoshka dimension and re-normalize."""

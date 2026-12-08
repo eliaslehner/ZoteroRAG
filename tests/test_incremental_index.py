@@ -78,6 +78,7 @@ def test_unreadable_storage_does_not_prune(cfg, store, encoder):
 
 
 def test_failed_reembedding_keeps_previous_passages_until_successful_retry(cfg, store, encoder):
+    cfg = replace(cfg, embedding=replace(cfg.embedding, indexing_batch_size=1))
     pdf = write_paper(cfg, "AAAA0001")
     build_index(cfg, store, encoder)
     original = store.get_indexed_hashes()
@@ -86,7 +87,9 @@ def test_failed_reembedding_keeps_previous_passages_until_successful_retry(cfg, 
         changed_pdf = document.tobytes()
     pdf.write_bytes(changed_pdf)
     broken = Mock()
-    broken.embed_documents.side_effect = RuntimeError("Embedding interrupted")
+    broken.embed_documents.side_effect = [
+        np.array([[1.0, 0.0]]), RuntimeError("Embedding interrupted"),
+    ]
     with pytest.raises(RuntimeError, match="Embedding interrupted"):
         build_index(cfg, store, broken)
     assert store.get_indexed_hashes() == original
