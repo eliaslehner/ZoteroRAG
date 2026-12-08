@@ -1,15 +1,29 @@
 import asyncio
 import json
+import tomllib
 from dataclasses import replace
+from importlib.metadata import version
+from pathlib import Path
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
+from packaging.requirements import Requirement
 from qdrant_client.models import PointStruct
 
 from indexer.config import Config
 from mcp_server import server
 from mcp_server.search import SearchEngine
+
+
+def test_mcp_requirement_excludes_incompatible_sdk_releases():
+    # Check what a fresh installation can select, even in a working development venv.
+    with (Path(__file__).resolve().parents[1] / "pyproject.toml").open("rb") as stream:
+        dependencies = tomllib.load(stream)["project"]["dependencies"]
+    mcp, = (dep for dep in map(Requirement, dependencies) if dep.name == "mcp")
+    assert version("mcp") in mcp.specifier
+    assert "1.3.0" not in mcp.specifier  # Fails to import with current Pydantic.
+    assert "2.3.0" not in mcp.specifier  # Server no longer has the tool decorators.
 
 
 @pytest.fixture

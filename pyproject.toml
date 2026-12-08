@@ -21,8 +21,8 @@ dependencies = [
     "portalocker>=2.7,<4",
     # Process introspection (lock diagnostics, parent watchdog)
     "psutil>=5.9",
-    # MCP server
-    "mcp>=1.0.0",
+    # The low-level server registers tools with the SDK 1.x decorators.
+    "mcp>=1.27,<2",
     # Utils
     "tqdm>=4.66.0",
     "pydantic>=2.0.0",
