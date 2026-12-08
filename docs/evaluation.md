@@ -51,6 +51,8 @@ The CLI and MCP share a Qdrant implementation. For a hybrid collection, both can
 
 An independent checkout reproduced all public top-five rankings from newly fetched PDFs. As a separate application check, the five papers were indexed in local Qdrant. For Granite, the MCP server returned the same first-evidence rank as the benchmark for every public question in both hybrid modes. The demo question also returned its source through the terminal and the MCP context tool.
 
+With the Nemotron dense default, the terminal returned the demo paper first and the MCP context included the marked passage. The public question `sannelli-predictor` illustrates a difference between the two search paths. Its marked passage appeared at the cutoff in the in-memory benchmark and fell outside the returned results in the local Qdrant check. The tables report the in-memory runs.
+
 ### Models in the comparison
 
 | Model | Dimensions | Retrieval format | Why include it |
